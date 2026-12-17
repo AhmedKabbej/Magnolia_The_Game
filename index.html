@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>MAGNOLIA</title>
+    <meta name="description" content="Une salle de télévisions. Une chaise. Des souvenirs qui ne sont peut-être pas les tiens." />
+    <!-- styles critiques en ligne : affichés avant que le JS (et style.css) ne soient chargés -->
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #e8f3ff; }
+      body > :not(#loading):not(script) { visibility: hidden; }
+      html.ready body > :not(#loading):not(script) { visibility: visible; }
+      #loading {
+        position: fixed; inset: 0; z-index: 1000; color: #e8f3ff;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        background: radial-gradient(ellipse at 50% 50%, #120a11 0%, #000 70%);
+        font-family: 'VT323', ui-monospace, Menlo, monospace; letter-spacing: .32em; user-select: none;
+        transition: opacity .8s ease, visibility 0s linear .8s;
+      }
+      #loading::after { /* lignes de balayage, très discrètes */
+        content: ''; position: absolute; inset: 0; pointer-events: none;
+        background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 2px, transparent 2px 4px);
+      }
+      #loading.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+
+      /* PLAY ▶ : l'incrustation du magnétoscope, en police pixel, rien d'autre */
+      .ld-rec {
+        position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 26px;
+        background: none; border: 0; padding: 12px 24px; color: #efe2ec; font-family: 'VT323', ui-monospace, Menlo, monospace;
+        cursor: default; pointer-events: none; outline: none; -webkit-tap-highlight-color: transparent;
+      }
+      .ld-osd {
+        display: flex; align-items: center; gap: .3em; font-size: clamp(64px, 9vw, 120px); line-height: 1; letter-spacing: .08em;
+        text-shadow: 0 0 12px rgba(255,111,216,.35), 2px 0 0 rgba(255,60,90,.35), -2px 0 0 rgba(60,200,255,.3);
+        opacity: .22; transition: opacity .8s;
+      }
+      .ld-tri { /* ▶ en pixels, même grain que la police */
+        height: .56em; width: .46em; flex: none; margin-top: .02em; fill: currentColor; shape-rendering: crispEdges; image-rendering: pixelated;
+        filter: blur(.4px) drop-shadow(0 0 10px rgba(255,111,216,.4)) drop-shadow(2px 0 0 rgba(255,60,90,.4)) drop-shadow(-2px 0 0 rgba(60,200,255,.35));
+      }
+      .ld-note { font-family: 'VT323', ui-monospace, Menlo, monospace; font-size: 20px; letter-spacing: .3em; color: #ffd6f4; opacity: .45;
+        text-shadow: 0 0 10px rgba(255,111,216,.5); transition: opacity .6s; }
+      .ld-note .go { display: none; }
+
+      #loading.ready .ld-rec { cursor: pointer; pointer-events: auto; }
+      #loading.ready .ld-osd { opacity: .92; }
+      #loading.ready .ld-tri { animation: ld-blink 1.2s steps(2) infinite; }
+      #loading.ready .ld-note .go { display: inline; }
+      #loading.ready .ld-note .pct { display: none; }
+      #loading.ready .ld-rec:hover .ld-osd, #loading.ready .ld-rec:focus-visible .ld-osd { opacity: 1; text-shadow: 0 0 18px rgba(255,111,216,.6), 2px 0 0 rgba(255,60,90,.45), -2px 0 0 rgba(60,200,255,.4); }
+      #loading.ready .ld-rec:hover .ld-tri, #loading.ready .ld-rec:focus-visible .ld-tri { animation: none; }
+
+      /* appui : la bande part, l'incrustation se fige puis s'efface */
+      #loading.insert .ld-tri { animation: none; }
+      #loading.insert .ld-osd { opacity: 1; }
+      #loading.insert .ld-screen { animation: ld-jolt .3s steps(3); }
+      #loading.insert .ld-note { opacity: 0; }
+
+      /* l'image vit : tremblement, scintillement, bandes qui décrochent, grain qui grésille */
+      .ld-screen { position: relative; display: block; animation: ld-jitter 3.7s steps(1) infinite; }
+      .ld-screen .ld-osd { animation: ld-flicker .19s steps(1) infinite; }
+      .ld-screen::after { /* neige : seulement visible sur les lettres (multiply sur fond noir) */
+        content: ''; position: absolute; inset: -14px; pointer-events: none; mix-blend-mode: multiply; opacity: .38;
+        -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 80%); mask-image: radial-gradient(ellipse at center, #000 55%, transparent 80%);
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.6 1.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 160px 160px; animation: ld-grain .32s steps(1) infinite;
+      }
+      .ld-slice { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+      .ld-screen .ld-slice { animation: none; }
+      #loading.ready .ld-screen .ld-slice { animation: ld-slice 2.9s steps(1) infinite; }
+      #loading.ready .ld-screen .ld-slice.s2 { animation: ld-slice2 4.3s steps(1) infinite; }
+      #loading.insert .ld-screen .ld-slice { animation: none; opacity: 0; }
+            @keyframes ld-jitter {
+        0% { transform: none; } 6% { transform: translate(1px, 0); } 7% { transform: none; }
+        31% { transform: translate(-2px, 1px) skewX(-1.5deg); } 32.5% { transform: translate(1px, 0); } 34% { transform: none; }
+        58% { transform: translate(0, -1px); } 59% { transform: none; }
+        77% { transform: translate(3px, 0) skewX(2deg); } 78% { transform: translate(-1px, 1px); } 79.5% { transform: none; }
+        93% { transform: translate(-1px, 0); } 94% { transform: none; }
+      }
+      @keyframes ld-flicker { 0% { filter: brightness(1); } 33% { filter: brightness(.86); } 66% { filter: brightness(1.08); } }
+      @keyframes ld-grain { 0% { background-position: 0 0; } 25% { background-position: -47px 31px; } 50% { background-position: 63px -18px; } 75% { background-position: -22px -71px; } }
+      @keyframes ld-slice {
+        0%, 100% { opacity: 0; }
+        30% { opacity: 1; clip-path: inset(38% 0 48% 0); transform: translateX(9px); }
+        31.5% { opacity: 1; clip-path: inset(62% 0 26% 0); transform: translateX(-6px); }
+        33% { opacity: 0; }
+        76% { opacity: 1; clip-path: inset(12% 0 80% 0); transform: translateX(-11px); }
+        77.5% { opacity: 0; }
+      }
+      @keyframes ld-slice2 {
+        0%, 100% { opacity: 0; }
+        54% { opacity: 1; clip-path: inset(70% 0 14% 0); transform: translateX(14px); filter: brightness(1.3); }
+        55.5% { opacity: 1; clip-path: inset(44% 0 47% 0); transform: translateX(5px); }
+        57% { opacity: 0; }
+      }
+      @keyframes ld-blink { 50% { opacity: .2; } }
+      @keyframes ld-jolt { 33% { transform: translate(-4px, 2px); } 66% { transform: translate(3px, -1px); } }
+      @media (prefers-reduced-motion: reduce) { #loading * { animation: none !important; transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+
+    <div id="loading" role="status">
+      <button class="ld-rec" type="button" aria-label="Lancer la lecture">
+        <span class="ld-screen" aria-hidden="true">
+          <span class="ld-osd">PLAY<svg class="ld-tri" viewBox="0 0 9 11" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="1" height="11"/><rect x="1" y="1" width="1" height="9"/><rect x="2" y="1" width="1" height="9"/><rect x="3" y="2" width="1" height="7"/><rect x="4" y="2" width="1" height="7"/><rect x="5" y="3" width="1" height="5"/><rect x="6" y="4" width="1" height="3"/><rect x="7" y="4" width="1" height="3"/><rect x="8" y="5" width="1" height="1"/></svg></span>
+          <span class="ld-osd ld-slice">PLAY<svg class="ld-tri" viewBox="0 0 9 11" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="1" height="11"/><rect x="1" y="1" width="1" height="9"/><rect x="2" y="1" width="1" height="9"/><rect x="3" y="2" width="1" height="7"/><rect x="4" y="2" width="1" height="7"/><rect x="5" y="3" width="1" height="5"/><rect x="6" y="4" width="1" height="3"/><rect x="7" y="4" width="1" height="3"/><rect x="8" y="5" width="1" height="1"/></svg></span>
+          <span class="ld-osd ld-slice s2">PLAY<svg class="ld-tri" viewBox="0 0 9 11" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="1" height="11"/><rect x="1" y="1" width="1" height="9"/><rect x="2" y="1" width="1" height="9"/><rect x="3" y="2" width="1" height="7"/><rect x="4" y="2" width="1" height="7"/><rect x="5" y="3" width="1" height="5"/><rect x="6" y="4" width="1" height="3"/><rect x="7" y="4" width="1" height="3"/><rect x="8" y="5" width="1" height="1"/></svg></span>
+        </span>
+        <span class="ld-note"><span class="pct">CHARGEMENT <span class="ld-pct">0</span>%</span><span class="go">casque conseillé</span></span>
+      </button>
+    </div>
+
+    <div id="intro">
+      <div class="title" data-text="MAGNOLIA">MAGNOLIA</div>
+      <div class="sub">▶ CLIQUE POUR ENTRER DANS LA RÉGIE</div>
+    </div>
+
+    <div id="story" aria-live="polite">
+      <div class="story-band" aria-hidden="true"></div>
+      <div class="story-osd tl"><span class="story-rec">●</span> REC</div>
+      <div class="story-osd tr story-tc">0:00:00</div>
+      <div class="story-lines"></div>
+      <div class="story-track" aria-hidden="true"><i></i></div>
+      <button class="story-skip" type="button">passer</button>
+    </div>
+
+    <div id="hud">
+      <div class="tl"><span id="hud-rec">●</span> PLAY ▶ <span id="hud-time">03:17:00</span></div>
+      <div class="tr" id="hud-ch">CH 01</div>
+      <div class="bl"><span id="hud-tapes">BANDES RETROUVÉES 0/3</span> · SP · NTSC</div>
+      <div id="hint"></div>
+    </div>
+
+    <div id="lost" aria-live="polite">
+      <canvas class="noise" width="192" height="108"></canvas>
+      <div class="band"></div>
+      <div class="osd tl">▶ PLAY</div>
+      <div class="osd tr" id="lost-ch">CH --</div>
+      <div class="center">
+        <div class="lt" id="lost-title">SOUVENIR INTROUVABLE</div>
+        <div class="ll" id="lost-line"></div>
+      </div>
+      <div class="osd bl" id="lost-tape">BANDE --:--:--</div>
+      <div class="osd br">CLIQUE POUR REVENIR</div>
+    </div>
+
+    <div id="memories" aria-label="Souvenirs"></div>
+    <div id="subs" aria-live="polite"></div>
+
+    <div id="code" aria-live="polite">
+      <div class="cd-osd tl">PROG ▸ TIMER</div>
+      <div class="cd-box">
+        <div class="cd-title">INSÈRE LE CODE CASSETTE</div>
+        <div class="cd-slots">
+          <div class="cd-slot"><span>--:--</span></div>
+          <div class="cd-slot"><span>--:--</span></div>
+          <div class="cd-slot"><span>--:--</span></div>
+        </div>
+        <div class="cd-msg">&nbsp;</div>
+        <div class="cd-pad">
+          <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+          <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+          <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+          <button type="button" data-k="back" aria-label="Effacer">◀</button><button type="button" data-k="0">0</button><button type="button" data-k="ok">OK</button>
+        </div>
+      </div>
+      <button class="cd-osd br cd-eject" type="button">⏏ ÉJECTER</button>
+    </div>
+
+    <div id="reveal" aria-live="polite"><div class="rv-osd"><span>●</span> PLAY ▶ <b id="rv-tc">06:12:04</b></div><div class="rv-lines"></div></div>
+
+    <div id="outro">
+      <div class="pre">ELLE S'APPELAIT</div>
+      <div class="title" data-text="MAGNOLIA">MAGNOLIA</div>
+      <div class="end">— FIN DE BANDE —</div>
+      <div class="credits">CRÉDITS : <b>AHMED KABBEJ</b></div>
+      <div class="missing"><div class="m1" id="outro-m1">IL MANQUE QUELQUE CHOSE</div><div class="m2" id="outro-count">BANDES RETROUVÉES 0/3 · REMONTE</div></div>
+    </div>
+
+    <button id="eject" aria-label="Revenir dans la salle">⏏ ÉJECTER</button>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

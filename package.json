@@ -1,0 +1,21 @@
+{
+  "name": "magnolia",
+  "version": "0.1.0",
+  "description": "Magnolia — une salle de télés liminale en Three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
+    "gsap": "^3.15.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  },
+  "private": true,
+  "type": "module"
+}

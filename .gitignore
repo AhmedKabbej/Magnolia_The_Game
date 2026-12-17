@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+# >>> big files (auto, tools/split_big_files.sh)
+/bake_sources/worlds/collines_ground.exr
+/bake_sources/worlds/train_props.exr
+/bake_sources/rooms/s01_props.exr
+/bake_sources/rooms/s02_props.exr
+/bake_sources/rooms/old_s01_props.exr
+/bake_sources/rooms/s03_props.exr
+# <<< big files

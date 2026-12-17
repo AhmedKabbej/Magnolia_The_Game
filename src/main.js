@@ -13,12 +13,12 @@ import { Memories } from './memories.js';
 import { playStory, skipStory } from './storyIntro.js';
 import { isTouch } from './device.js';
 
-// ------------------------------------------------------------------ base
+// ===== setup
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1 : 1.5));   // téléphone : post-traitement lourd, l'image VHS supporte bien 1x
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1 : 1.5));   // sur tel ca lag sinon
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.AgXToneMapping;      // même transformée que le rendu Blender
+renderer.toneMapping = THREE.AgXToneMapping;      // comme dans blender
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -48,26 +48,26 @@ const hud = {
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 
-// ------------------------------------------------------------------ état
+// ===== state
 const ORDER = ['s01', 's02', 's03'];
-const WORLDS = ['collines', 'arret', 'train'];   // régie 1 → le champ, régie 2 → l'arrêt de bus, régie 3 → le quai (dernier souvenir)
-const END = ORDER.length;          // fin du défilement : pas de boucle, le titre apparaît
+const WORLDS = ['collines', 'arret', 'train'];   // salle 1 = collines, salle 2 = bus, salle 3 = train
+const END = ORDER.length;          // a la fin on affiche le titre
 const OUTRO_AT = END - 0.1;
 const rooms = {};
 const state = {
-  mode: 'loading',          // loading | gate | story | intro | rooms | entering | world | leaving | lost
-  progress: 0, target: 0,   // progression de défilement (1 = une salle)
+  mode: 'loading',          // loading, gate, story, intro, rooms, entering, world, leaving, lost
+  progress: 0, target: 0,   // 1 = une salle
   seg: -1, loop: 0,
-  found: new Set(), newTape: false,   // bandes retrouvées (espaces liminaux visités) : la régie change à chaque bande
-  atEnd: false, revealed: false, lock: null,   // lock : l'écran gris qui cache le magnétoscope
+  found: new Set(), newTape: false,   // mondes deja visités
+  atEnd: false, revealed: false, lock: null,   // lock = l'ecran du magneto
   pointer: new THREE.Vector2(), parallax: new THREE.Vector2(),
   hovered: null, idle: 0, t: 0,
   world: null, worldId: null, enterFrom: null, anim: 0,
 };
 if (params.has('room')) state.progress = state.target = Math.max(0, ORDER.indexOf(params.get('room'))) + 0.5;
 
-// ------------------------------------------------------------------ chargement
-// textes d'interface : « clique » → « touche » au doigt
+// ===== chargement
+// sur tel on remplace clique par touche
 if (isTouch) {
   document.documentElement.classList.add('touch');
   document.querySelector('#intro .sub').textContent = '▶ TOUCHE POUR ENTRER DANS LA RÉGIE';
@@ -75,7 +75,7 @@ if (isTouch) {
 }
 
 async function boot() {
-  const total = ORDER.length + 1; let done = 0;   // +1 : compilation des shaders
+  const total = ORDER.length + 1; let done = 0;   // +1 pour les shaders
   const setLoad = (k) => {
     hud.loadPct.textContent = Math.round(k * 100);
   };
@@ -84,10 +84,10 @@ async function boot() {
   await document.fonts.load('400 100px Anton').catch(() => {});
   const loaded = await Promise.all(ORDER.map((p) => loadRoom(p, { tick }).catch((e) => { console.warn('salle manquante', p, e); tick(); return null; })));
   loaded.forEach((r, i) => { if (r) { rooms[ORDER[i]] = r; scene.add(r.group); } });
-  // 3 espaces liminaux pour 3 salles, dans un ordre fixe : chaque salle en cache un, derrière son écran rouge
+  // un monde par salle (derriere l'ecran rouge)
   ORDER.forEach((p, i) => rooms[p]?.assignWorld(WORLDS[i]));
   if (DEBUG) console.log('[magnolia] bons écrans :', ORDER.map((p) => `${p} → ${rooms[p]?.trueScreen?.name} (${rooms[p]?.trueScreen?.userData.screen.world})`));
-  // compilation des shaders en avance (évite les saccades)
+  // on compile les shaders avant sinon ca freeze au premier affichage
   Object.values(rooms).forEach((r) => (r.group.visible = true));
   renderer.compile(scene, camera);
   Object.values(rooms).forEach((r) => (r.group.visible = false));
@@ -95,18 +95,18 @@ async function boot() {
   document.documentElement.classList.add('ready');
   await new Promise((r) => setTimeout(r, 250));
   if (params.has('autostart')) { hud.load.classList.add('hide'); state.mode = 'intro'; return startExperience(); }
-  // le son ne peut démarrer qu'après un geste : on attend REC
+  // chrome bloque le son tant qu'on a pas cliqué, donc on attend le clic sur REC
   state.mode = 'gate';
   hud.load.classList.add('ready');
   hud.loadRec.focus({ preventScroll: true });
 }
 
-// REC → récit d'intro en musique, puis le titre MAGNOLIA, puis la régie
+// REC -> intro -> titre -> salle
 async function startStory() {
   if (state.mode !== 'gate') return;
   state.mode = 'inserting';
   audio.start(); audio.hush(true);
-  // REC : le voyant s'allume, clac, puis le noir
+  // clic sur REC
   hud.load.classList.add('insert');
   audio.click();
   await new Promise((r) => setTimeout(r, 550));
@@ -115,7 +115,7 @@ async function startStory() {
   playStory(audio).then(() => {
     state.mode = 'intro';
     hud.intro.classList.add('show');
-    // titre : les « chhh » des essuie-glaces deviennent la neige de la télé, tout de suite, sans clic
+    // le son essuie glace enchaine sur la neige
     audio.setHum(0); audio.setStatic(1.6); audio.hush(false, 0.6);
   });
 }
@@ -130,7 +130,7 @@ function startExperience() {
   state.anim = 0;
   audio.powerOn();
   setTimeout(() => { hud.hint.textContent = isTouch ? 'GLISSE POUR AVANCER' : 'DÉFILE POUR AVANCER'; hud.hint.classList.add('show'); }, 2500);
-  // l'objectif : une seule télé par salle mène à une bande
+  // objectif
   setTimeout(() => { if (state.mode === 'rooms' && !state.found.size) hud.hint.textContent = 'TROUVE LES 3 BANDES · UNE SEULE TÉLÉ PAR SALLE'; }, 9000);
   if (params.get('world')) openWorldDirect(params.get('world'));
 }
@@ -151,13 +151,13 @@ async function openWorldDirect(id) {
   hud.eject.classList.add('show');
 }
 
-// ------------------------------------------------------------------ salles & boucle
+// ===== salles
 const ease = (x) => x * x * (3 - 2 * x);
 const tmpV = new THREE.Vector3(), tmpR = new THREE.Vector3(), tmpU = new THREE.Vector3();
 
 function roomForSeg(seg) { return seg < 0 ? null : rooms[ORDER[Math.min(seg, ORDER.length - 1)]]; }
 
-const saidRooms = new Set();   // moins de texte : chaque phrase n'apparaît qu'une fois
+const saidRooms = new Set();   // pour pas repeter les phrases
 function enterSegment(seg) {
   const prev = roomForSeg(state.seg);
   if (prev) prev.deactivate();
@@ -180,10 +180,10 @@ function enterSegment(seg) {
 }
 
 function fitFov(poseFov, aspect) {
-  // en portrait (téléphone) : on élargit le champ vertical pour garder ~52° d'ouverture horizontale, sinon on ne voit qu'une télé
+  // en portrait on voyait qu'une tv, donc on agrandit le fov
   if (aspect < 1) return Math.min(88, Math.max(poseFov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(52) / 2) / aspect))));
   if (aspect === 1) return poseFov;
-  // en paysage : on garde ~70° d'ouverture horizontale sans dépasser le cadrage vertical d'origine
+  // paysage
   const v = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(70) / 2) / aspect));
   return Math.min(poseFov, Math.max(38, v));
 }
@@ -198,9 +198,9 @@ function updateRoomCamera(dt) {
   const fwd = tmpV.copy(pose.target).sub(pose.pos).normalize();
   const right = tmpR.crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
   const up = tmpU.crossVectors(right, fwd).normalize();
-  // la caméra glisse : arrive de l'arrière, avance doucement, repart dans la brume
+  // mouvement camera
   const dolly = THREE.MathUtils.lerp(-1.3, 0.45, ease(Math.min(1, t / 0.9))) + (t > 0.9 ? (t - 0.9) * 6 : 0);
-  // respiration « caméra portée » + parallaxe souris
+  // petit tremblement + suit la souris
   const sway = state.t * 0.6;
   const px = state.parallax.x, py = state.parallax.y;
   camera.position.copy(pose.pos).addScaledVector(fwd, dolly)
@@ -211,11 +211,11 @@ function updateRoomCamera(dt) {
   if (state.loop >= 3) camera.rotateZ(Math.sin(state.t * 0.3) * 0.015 * (state.loop - 2));
   camera.fov = fitFov(pose.fov, camera.aspect);
   camera.updateProjectionMatrix();
-  // transitions : neige + brume aux bords des salles
+  // neige entre les salles
   const edge = Math.max(0, (t - 0.86) / 0.14, (0.1 - t) / 0.1);
   post.u.uStatic.value = Math.max(post.u.uStatic.value * 0.9, ease(Math.min(1, edge)) * 0.75);
   audio.setStatic((post.u.uStatic.value + (state.hovered ? 0.25 : 0)) * (state.progress > OUTRO_AT ? 0.2 : 1));
-  // nappes de brume devant la caméra (parallaxe en profondeur)
+  // brume
   fogSheets.children.forEach((m, i) => {
     m.position.copy(camera.position).addScaledVector(fwd, m.userData.depth).addScaledVector(up, -0.7 + i * 0.12);
     m.quaternion.copy(camera.quaternion);
@@ -224,12 +224,12 @@ function updateRoomCamera(dt) {
   });
 }
 
-// ------------------------------------------------------------------ survol & clic des écrans
+// ===== hover / clic ecrans
 const raycaster = new THREE.Raycaster();
 function updateHover() {
   state.hovered = null;
   if (state.mode !== 'rooms') return;
-  if (isTouch && !state.tapping) return;   // au doigt, pas de survol : l'écran ne réagit qu'au tap
+  if (isTouch && !state.tapping) return;   // pas de hover sur tel
   const t = state.progress - state.seg;
   if (t < 0.12 || t > 0.88) return;
   const r = roomForSeg(state.seg); if (!r) return;
@@ -239,7 +239,7 @@ function updateHover() {
   document.body.style.cursor = state.hovered ? 'pointer' : '';
 }
 
-// au bout de chaque espace liminal, un élément devient cliquable : la chaise, l'abribus, le train
+// a la fin de chaque monde on peut cliquer un truc (chaise, abribus, train)
 let seatHover = false;
 function updateSeatHover() {
   const w = state.world, ia = w?.interact;
@@ -267,8 +267,8 @@ async function enterWorld(screen) {
   state.enterFrom = { pos: camera.position.clone(), quat: camera.quaternion.clone(), screen };
   audio.click(); audio.setStatic(0.6);
   hud.hint.classList.remove('show');
-  if (screen.userData.lock) { await diveInto(screen); return showCode(); }   // le magnétoscope à programmer
-  if (!id) { await diveInto(screen); return showLost(); }   // mauvais écran : souvenir perdu
+  if (screen.userData.lock) { await diveInto(screen); return showCode(); }   // magneto
+  if (!id) { await diveInto(screen); return showLost(); }   // mauvais ecran
   const worldPromise = loadWorld(id).catch((e) => { console.error(e); return null; });
   await diveInto(screen);
   const world = await worldPromise;
@@ -290,7 +290,7 @@ async function enterWorld(screen) {
   await tween(1.2, (k) => { post.u.uStatic.value = 1 - ease(k); post.u.uGlitch.value = 0.6 * (1 - k); });
 }
 
-// la caméra plonge dans l'écran
+// zoom dans l'ecran
 function diveInto(screen) {
   const sm = screen.userData.screen.meta;
   const center = screen.userData.localCenter ? screen.localToWorld(screen.userData.localCenter.clone())
@@ -309,7 +309,7 @@ function diveInto(screen) {
   });
 }
 
-// ------------------------------------------------------------------ souvenir perdu (mauvais écran)
+// ===== mauvais ecran
 let lastLost = -1, lostTimer = null, lostTyping = null, lostTape = 0;
 function showLost() {
   state.mode = 'lost';
@@ -323,7 +323,7 @@ function showLost() {
   hud.lost.classList.remove('off');
   hud.lost.classList.add('show');
   audio.click(); audio.setStatic(0.35);
-  // la phrase s'écrit lettre par lettre, comme un sous-titre de magnétoscope
+  // texte lettre par lettre
   const line = LOST_LINES[i].toUpperCase(); let n = 0;
   clearInterval(lostTyping);
   setTimeout(() => {
@@ -357,14 +357,14 @@ function drawLostNoise() {
   const c = hud.lostNoise, ctx = c.getContext('2d');
   const img = ctx.createImageData(c.width, c.height), d = img.data;
   for (let y = 0; y < c.height; y++) {
-    const streak = Math.random() < 0.04 ? 140 : 0;   // traînées horizontales
+    const streak = Math.random() < 0.04 ? 140 : 0;   // traits
     for (let x = 0; x < c.width; x++) {
       const v = Math.random() * 255 * (Math.random() < 0.5 ? 1 : 0.3) + streak;
       const k = (y * c.width + x) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
-  // le compteur de bande recule
+  // compteur qui recule
   lostTape -= 0.016 * 3;
   const s = Math.max(0, Math.floor(lostTape));
   hud.lostTape.textContent = `BANDE ${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} ◀◀`;
@@ -383,7 +383,7 @@ async function leaveWorld() {
   setBloom(null);
   audio.setAmbience(null);
   state.world = null;
-  // retour : une bande de plus, et la salle a changé pendant ton absence
+  // retour dans la salle
   state.seg = -1;
   state.mode = 'rooms';
   await tween(0.9, (k) => { post.u.uPower.value = ease(k); });
@@ -406,13 +406,13 @@ function updateTapes(flash) {
   if (flash) { hud.tapes.classList.remove('flash'); void hud.tapes.offsetWidth; hud.tapes.classList.add('flash'); }
 }
 
-// ------------------------------------------------------------------ fin
+// ===== fin
 function onEnd(on) {
   hud.root.classList.toggle('show', !on);
   if (!on) { hud.outro.classList.remove('show'); return; }
   hud.hint.classList.remove('show'); text.clear(); audio.powerOff();
   const n = state.found.size;
-  // tant que le code n'est pas entré : pas de titre, la régie reste ouverte
+  // pas de fin tant que le code est pas bon
   const missing = !state.revealed;
   hud.outro.classList.toggle('missing', missing);
   hud.outroM1.textContent = n >= 3 ? 'IL MANQUE UN LIEN' : 'IL MANQUE QUELQUE CHOSE';
@@ -420,7 +420,7 @@ function onEnd(on) {
   hud.outro.classList.add('show');
 }
 
-// les trois bandes retrouvées : la cassette se rembobine sur les secondes effacées, puis son nom
+// vraie fin
 const pad2 = (v) => String(v).padStart(2, '0');
 const hms = (s) => `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`;
 async function playReveal() {
@@ -429,7 +429,7 @@ async function playReveal() {
   const box = hud.rvLines; box.innerHTML = '';
   hud.reveal.classList.add('show', 'rewinding');
   audio.setStatic(0.5);
-  // le compteur recule très vite pendant le rembobinage, puis repart de 06:12:04
+  // rembobinage
   let rew = 9 * 3600, tc = 6 * 3600 + 12 * 60 + 4;
   let tick = setInterval(() => { rew = Math.max(tc, rew - 997); hud.rvTc.textContent = hms(rew); }, 40);
   for (const [txt, cls] of REVEAL_LINES) {
@@ -462,7 +462,7 @@ async function playReveal() {
   state.mode = 'rooms';
 }
 
-// ------------------------------------------------------------------ le magnétoscope : les trois heures du dimanche, dans l'ordre
+// ===== code du magneto (les 3 heures)
 const CODE = '061214062351';
 const codeSlots = [...document.querySelectorAll('#code .cd-slot')];
 let codeDigits = '';
@@ -511,7 +511,7 @@ async function checkCode() {
     hud.root.classList.remove('show');
     return playReveal();
   }
-  codeMsg('CODE INCORRECT');   // aucun indice
+  codeMsg('CODE INCORRECT');
   hud.code.classList.remove('err'); void hud.code.offsetWidth; hud.code.classList.add('err');
   audio.burst(0.4, 0.25, 500);
   codeDigits = ''; renderCode();
@@ -539,8 +539,7 @@ function tween(dur, fn) {
   });
 }
 
-// ------------------------------------------------------------------ entrées
-// pas de boucle infinie : on s'arrête à la fin de la 3e régie (le titre apparaît)
+// ===== inputs
 function scrollRooms(d) { state.target = THREE.MathUtils.clamp(state.target + d, 0, END); }
 window.addEventListener('wheel', (e) => {
   state.idle = 0;
@@ -575,20 +574,19 @@ window.addEventListener('keydown', (e) => {
   if (d && state.mode === 'rooms') scrollRooms(d);
   if (d && state.mode === 'world' && state.world) state.world.scroll(d);
 });
-// Au doigt : un tap = pointerup proche du pointerdown. Sur iOS, « click » n'arrive pas toujours jusqu'à window
-// quand on touche le canvas ; on traite donc le tap nous-mêmes et on ignore le click qui peut suivre.
+// fix iphone : le click marchait pas toujours sur le canvas, donc on detecte le tap a la main
 let tapStart = null, lastTap = 0;
 window.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') tapStart = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'mouse' || !tapStart) return;
   const s = tapStart; tapStart = null;
-  if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12 || performance.now() - s.t > 600) return;   // c'était un glissé
-  if (e.target.closest?.('button')) return;   // les boutons reçoivent leur propre click
+  if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12 || performance.now() - s.t > 600) return;   // c'est un swipe
+  if (e.target.closest?.('button')) return;
   lastTap = performance.now();
   onTap(e);
 });
 window.addEventListener('click', (e) => {
-  if (performance.now() - lastTap < 700) return;   // déjà traité comme tap
+  if (performance.now() - lastTap < 700) return;   // sinon ca clique 2 fois
   onTap(e);
 });
 function onTap(e) {
@@ -598,11 +596,11 @@ function onTap(e) {
   if (state.mode === 'intro') return startExperience();
   if (state.mode === 'lost') return leaveLost();
   if (state.mode === 'code') return;
-  if (state.mode === 'world' && isTouch) {   // au doigt : on teste la cible là où on a touché
+  if (state.mode === 'world' && isTouch) {   // tel
     state.pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     state.tapping = true; updateSeatHover(); state.tapping = false;
   }
-  if (state.mode === 'world' && seatHover) {   // on s'assoit : le regard monte vers les nuages
+  if (state.mode === 'world' && seatHover) {   // s'asseoir
     seatHover = false; document.body.style.cursor = '';
     const ia = state.world.interact;
     if (ia.kind === 'ride') audio.powerOn(); else audio.creak();
@@ -627,20 +625,20 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ------------------------------------------------------------------ horloge VHS
+// ===== horloge
 const startClock = 3 * 3600 + 17 * 60 + Math.random() * 40;
 function vhsTime(t) {
   const s = Math.floor(startClock + t); const hh = Math.floor(s / 3600) % 24, mm = Math.floor(s / 60) % 60, ss = s % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
-// ------------------------------------------------------------------ boucle de rendu
+// ===== render loop
 const clock = new THREE.Timer();
 const ZERO2 = new THREE.Vector2();
 function frame() {
   clock.update(); const dt = Math.min(0.05, clock.getDelta());
   state.t += dt;
-  state.parallax.lerp(isTouch ? ZERO2 : state.pointer, Math.min(1, dt * 2.5));   // au doigt, pas de parallaxe : la caméra ne suit pas le pouce
+  state.parallax.lerp(isTouch ? ZERO2 : state.pointer, Math.min(1, dt * 2.5));   // pas de parallax sur tel
   post.u.uTime.value = state.t;
 
   if (state.mode === 'rooms' || state.mode === 'intro' || state.mode === 'loading') {
@@ -658,7 +656,7 @@ function frame() {
       const r = roomForSeg(state.seg);
       if (r) {
         r.update(dt, state.t, state.hovered);
-        // le bourdonnement suit les néons
+        // le son suit les neons
         const c = r.cones[0]; if (c) audio.setBuzz(c.material.uniforms.uFlicker.value);
       }
       post.u.uGlitch.value = Math.max(post.u.uGlitch.value * 0.94, state.loop >= 2 && Math.random() < 0.004 * state.loop ? 0.7 : 0);
@@ -668,7 +666,7 @@ function frame() {
     const p = state.world.progress();
     memories.update(state.world.camera, p);
     updateSeatHover();
-    if (state.world.interact?.finished) leaveWorld();   // le train est parti : retour à la régie
+    if (state.world.interact?.finished) leaveWorld();   // fin du monde train
     if (p > 0.97 && !state.world.saidEnd) { state.world.saidEnd = true; text.say(WORLD_LINES[state.worldId]?.end || ''); }
   } else if (state.mode === 'lost') {
     drawLostNoise();

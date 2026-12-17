@@ -1,8 +1,8 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 
-// Souvenirs cliquables dans chaque espace liminal : un petit point qui respire dans le décor.
-// Un clic → le sous-titre du souvenir s'écrit lettre par lettre (GSAP) avec le bruit de la machine à écrire.
+// les petits points cliquables dans les mondes
+// quand on clique le texte s'ecrit lettre par lettre (gsap)
 export const MEMORIES = {
   collines: [
     { p: 0.18, side: -2.5, label: 'LE VENT', lines: ['Papa disait que les collines respiraient.'] },
@@ -60,7 +60,7 @@ export class Memories {
     this.layer.classList.remove('show');
   }
 
-  // place les points à l'écran (projection 3D → 2D) ; visibles seulement autour de leur moment du trajet
+  // 3d -> 2d pour placer les points en html
   update(camera, progress) {
     if (!this.world) return;
     const w = window.innerWidth, h = window.innerHeight;
@@ -71,7 +71,7 @@ export class Memories {
       this.v.copy(it.pos).project(camera);
       const near = Math.abs(progress - it.p) < 0.2 || (progress > 0.97 && it.p > 0.7);
       const show = near && ahead;
-      // reste dans l'image même si le point sort du cadre
+      // clamp pour pas sortir de l'ecran
       const x = THREE.MathUtils.clamp((this.v.x * 0.5 + 0.5) * w, w * 0.08, w * 0.92);
       const y = THREE.MathUtils.clamp((-this.v.y * 0.5 + 0.5) * h, h * 0.14, h * 0.72);
       it.el.style.transform = `translate(${x}px, ${y}px)`;
@@ -110,7 +110,7 @@ export class Memories {
       if (li > 0) tl.to({}, { duration: 0.45 });
       tl.set(row, { display: 'table' });
       tl.set(caret, { autoAlpha: 1 });
-      // une lettre à la fois : apparition + petit clic de frappe
+      // lettre par lettre + son
       chars.forEach((c, k) => {
         tl.set(c, { display: 'inline-block' }, k === 0 ? '>' : '<0.045');
         tl.to(c, { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 0.18, ease: 'power3.out' }, '<');
@@ -118,7 +118,7 @@ export class Memories {
       });
       if (li < it.lines.length - 1) tl.set(caret, { autoAlpha: 0 }, '+=0.3');
     });
-    // le sous-titre reste un moment puis s'efface comme une bande qui s'use
+    // disparait apres un moment
     tl.to(this.subs, { autoAlpha: 0, filter: 'blur(6px)', duration: 1.2, ease: 'power2.in', clearProps: 'filter' }, '+=3.2');
     tl.call(() => { this.subs.innerHTML = ''; this.subs.classList.remove('show'); });
   }

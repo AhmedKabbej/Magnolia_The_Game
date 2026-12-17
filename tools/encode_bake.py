@@ -1,5 +1,5 @@
-# Encode une texture cuite Cycles (EXR linéaire) en JPG log2 (HDR 16 diaphs dans 8 bits).
-# décodage côté shader : L = exp2(E * 16.0 - 12.0)
+# exr -> jpg en log2 (pour garder le hdr dans un jpg)
+# dans le shader : L = exp2(E * 16.0 - 12.0)
 import os, sys
 os.environ['OPENCV_IO_ENABLE_OPENEXR'] = '1'
 import cv2, numpy as np
@@ -16,7 +16,7 @@ with OpenEXR.File(src) as f:
         def g(n):
             k = [x for x in keys if x.split('.')[-1] == n][0]; return ch[k].pixels
         arr = np.stack([g('R'), g('G'), g('B')], -1)
-img = arr[..., ::-1].astype(np.float32)   # -> BGR
+img = arr[..., ::-1].astype(np.float32)   # opencv veut du bgr
 if size and img.shape[0] != size and img.shape[0] == img.shape[1]:
     img = cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
 L = np.clip(img, 2**-12, 2**4)

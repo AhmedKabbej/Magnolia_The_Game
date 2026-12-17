@@ -10,7 +10,7 @@ const NOISE_GLSL = /* glsl */ `
   float fbm3(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * vnoise(p); p *= 2.07; a *= 0.5; } return v; }
 `;
 
-// ---------- Faisceau lumineux volumétrique (cône additif avec brume animée) ----------
+// faisceau de lumiere (un cone en additif + du bruit pour la brume)
 export function createLightCone({ pos, dir, color, angle, energy, length = 4 }) {
   const radius = Math.tan(angle / 2) * length;
   const geo = new THREE.CylinderGeometry(0.02, radius, length, 48, 24, true);
@@ -34,7 +34,7 @@ export function createLightCone({ pos, dir, color, angle, energy, length = 4 }) 
       void main(){
         float along = clamp(-vLocal.y / uLength, 0.0, 1.0);
         vec3 V = normalize(cameraPosition - vWorld);
-        float edge = pow(abs(dot(normalize(vNormalW), V)), 1.6);       // bords du cône doux
+        float edge = pow(abs(dot(normalize(vNormalW), V)), 1.6);       // adoucit les bords
         float fall = pow(1.0 - along, 1.4) * smoothstep(0.0, 0.08, along);
         float n = fbm3(vWorld * 1.3 + vec3(0.0, -uTime * 0.05, uTime * 0.03));
         n = smoothstep(0.25, 0.8, n);
@@ -51,7 +51,7 @@ export function createLightCone({ pos, dir, color, angle, energy, length = 4 }) 
   return mesh;
 }
 
-// ---------- Halo (ampoule, applique) ----------
+// halo autour des lampes
 let haloTex = null;
 function getHaloTexture() {
   if (haloTex) return haloTex;
@@ -71,7 +71,7 @@ export function createGlow({ pos, color, size = 0.6, strength = 1 }) {
   return s;
 }
 
-// ---------- Nappes de brume (plans de bruit en profondeur → parallaxe) ----------
+// brume : plusieurs plans avec du bruit, ca fait un effet de profondeur
 export function createFogSheets(count = 6, color = new THREE.Color(0.35, 0.45, 0.6)) {
   const group = new THREE.Group();
   for (let i = 0; i < count; i++) {
@@ -98,7 +98,7 @@ export function createFogSheets(count = 6, color = new THREE.Color(0.35, 0.45, 0
   return group;
 }
 
-// ---------- Poussière en suspension ----------
+// poussiere qui flotte
 export function createDust(count = 700, box = [6, 3, 6]) {
   const g = new THREE.BufferGeometry();
   const p = new Float32Array(count * 3), s = new Float32Array(count);
@@ -131,7 +131,7 @@ export function createDust(count = 700, box = [6, 3, 6]) {
   return pts;
 }
 
-// ---------- Sol miroir (reflet calculé en temps réel, flou selon la rugosité) ----------
+// sol qui reflete (Reflector de three) + un peu de flou
 export function createFloorReflection({ size = [8, 8], center = [0, 0, 0], strength = 0.35, roughness = 0.6, tint = [1, 1, 1], res = 0.5 }) {
   const geo = new THREE.PlaneGeometry(size[0], size[1]);
   const shader = {
@@ -152,7 +152,7 @@ export function createFloorReflection({ size = [8, 8], center = [0, 0, 0], stren
       uniform vec3 color; uniform sampler2D tDiffuse; uniform float uStrength, uRough, uTime;
       varying vec4 vUv; varying vec3 vWorld; varying vec2 vPlane;
       void main(){
-        // rugosité variable (flaques plus brillantes) comme le sol ciré de Blender
+        // certains endroits brillent plus que d'autres, pour faire comme dans blender
         float r = mix(0.15, 1.0, smoothstep(0.35, 0.7, fbm3(vec3(vPlane * 0.7, 3.0)))) * uRough;
         vec2 jitter = (vec2(vnoise(vec3(vPlane * 18.0, 1.0)), vnoise(vec3(vPlane * 18.0, 7.0))) - 0.5) * 0.02 * r;
         vec3 acc = vec3(0.0); float tot = 0.0;

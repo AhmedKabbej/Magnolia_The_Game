@@ -9,13 +9,13 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: antialiased; user-select: none; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
-/* texte VHS : halo + léger décalage rouge/bleu */
+/* effet texte vhs */
 .vhs, #hud, #intro .sub, #intro .warn, #eject {
   text-shadow: 0 0 6px rgba(200, 230, 255, 0.55), 1.5px 0 0 rgba(255, 60, 90, 0.55), -1.5px 0 0 rgba(60, 200, 255, 0.55);
   letter-spacing: 0.06em;
 }
 
-/* #loading : styles en ligne dans index.html (affichés avant le JS) */
+/* le css du loading est dans index.html */
 
 #intro {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
@@ -49,7 +49,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #eject.show { opacity: 0.85; pointer-events: auto; }
 #eject:hover { background: rgba(232, 243, 255, 0.12); }
 
-/* fin : le titre seul, dans le noir */
+/* fin */
 #outro {
   position: fixed; inset: 0; display: flex; flex-direction: column; gap: 10vh; align-items: center; justify-content: center;
   background: radial-gradient(ellipse at center, #120710 0%, #000 70%);
@@ -63,7 +63,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
   text-shadow: 0 0 8px rgba(255, 111, 216, 0.5);
 }
 #outro.show .end { opacity: 0.7; }
-/* crédits : en bas de l'écran, après « FIN DE BANDE » */
+/* credits */
 #outro .credits {
   position: absolute; left: 0; right: 0; bottom: 7vh; text-align: center;
   font-size: clamp(14px, 1.4vw, 20px); letter-spacing: 0.4em; color: #f3c9e8; opacity: 0; transition: opacity 2.4s ease 5.5s;
@@ -72,10 +72,10 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #outro .credits b { font-weight: 400; color: #ffd6f4; letter-spacing: 0.3em; }
 #outro.show .credits { opacity: 0.55; }
 #outro.missing .credits { display: none; }
-/* « ELLE S'APPELAIT » : petit, au-dessus du titre, juste avant lui */
+/* elle s'appelait */
 #outro .pre { font-size: clamp(18px, 2vw, 28px); letter-spacing: 0.5em; color: #f3c9e8; opacity: 0; transition: opacity 1.6s ease 0.2s; text-shadow: 0 0 8px rgba(255, 111, 216, 0.5); margin-bottom: -4vh; }
 #outro.show .pre { opacity: 0.8; }
-/* fin incomplète : pas de titre, il manque des bandes */
+/* fin pas finie */
 #outro .missing { display: none; text-align: center; }
 #outro.missing .title, #outro.missing .pre, #outro.missing .end { display: none; }
 #outro.missing .missing { display: block; }
@@ -85,7 +85,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #outro.show .m1 { opacity: 1; animation: flick 3s 2s infinite; }
 #outro.show .m2 { opacity: 0.75; animation: blink 1.6s 3s steps(2) infinite; }
 
-/* les secondes effacées : la bande rembobinée, ligne par ligne */
+/* texte de fin */
 #reveal {
   position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none;
   transition: opacity 0.8s; font-family: 'VT323', monospace; color: #e8f3ff; overflow: hidden;
@@ -108,11 +108,11 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 @keyframes rvShake { 50% { transform: translate(-3px, 2px) skewX(-1deg); } }
 @keyframes rvRoll { from { transform: translateY(0); } to { transform: translateY(-7px); } }
 
-/* compteur de bandes */
+/* compteur */
 #hud-tapes { transition: color 0.3s, text-shadow 0.3s; }
 #hud-tapes.flash { color: #fff; text-shadow: 0 0 12px #fff, 0 0 24px var(--pink); animation: blink 0.3s steps(2) 6; }
 
-/* souvenir perdu : écran bleu de magnétoscope */
+/* ecran bleu (mauvais ecran) */
 #lost {
   position: fixed; inset: 0; background: #0a1fd0; color: #e9efff; overflow: hidden; cursor: pointer;
   display: none; font-family: 'VT323', monospace;
@@ -121,16 +121,16 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 }
 #lost.show { display: block; animation: lostJitter 0.18s steps(2) infinite, tubeOn 0.35s ease-out; }
 #lost.off { animation: tubeOff 0.45s ease-in forwards; }
-#lost::before { /* lignes de balayage */
+#lost::before { /* scanlines */
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 30, 0.28) 0 2px, transparent 2px 4px);
 }
-#lost::after { /* vignette du tube */
+#lost::after { /* vignette */
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4;
   background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 20, 0.75) 100%);
 }
 #lost .noise { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; opacity: 0.16; mix-blend-mode: screen; z-index: 1; }
-#lost .band { /* bande de tracking qui descend */
+#lost .band { /* bande qui descend */
   position: absolute; left: -5%; width: 110%; height: 9vh; z-index: 2;
   background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.16) 40%, rgba(255, 255, 255, 0.05) 60%, transparent);
   filter: blur(1px); animation: tracking 3.7s linear infinite;
@@ -157,7 +157,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
   #intro .sub, #hint, #intro .title, #outro .title, #lost, #lost .band, #lost .lt { animation: none !important; }
 }
 
-/* ---------------------------------------------------------------- souvenirs cliquables */
+/* ===== souvenirs */
 #memories { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1s; z-index: 4; }
 #memories.show { opacity: 1; }
 .mem {
@@ -183,7 +183,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 .mem.seen .ring { animation: none; opacity: 0.3; }
 @keyframes memPulse { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.9); opacity: 0; } }
 
-/* ---------------------------------------------------------------- sous-titres des souvenirs */
+/* ===== sous titres */
 #subs {
   position: fixed; left: 50%; bottom: 11vh; transform: translateX(-50%); width: min(90vw, 980px); z-index: 5;
   text-align: center; pointer-events: none; visibility: hidden;
@@ -198,7 +198,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #subs .caret { display: inline-block; margin-left: 0.1em; animation: blink 0.8s steps(2) infinite; }
 @media (prefers-reduced-motion: reduce) { .mem .ring { animation: none; } }
 
-/* ---------------------------------------------------------------- récit d'intro : la bande (le rêve, le réveil) */
+/* ===== intro */
 #story {
   position: fixed; inset: 0; z-index: 6; overflow: hidden; cursor: default;
   font-family: 'VT323', monospace; color: var(--vhs); letter-spacing: 0.04em;
@@ -209,16 +209,16 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #story.show { opacity: 1; pointer-events: auto; }
 #story.dreaming { background: radial-gradient(ellipse at 50% 45%, #140910 0%, #050306 60%, #000 100%); }
 #story.eject { transition: opacity 0.9s ease; }
-#story::before {   /* lignes de balayage (par-dessus tout, OSD compris) */
+#story::before {   /* scanlines */
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.3) 0 2px, transparent 2px 4px);
 }
-#story::after {    /* vignette du tube */
+#story::after {    /* vignette */
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
   background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.8) 100%);
 }
 
-/* bande de tracking : passe au lancement et au réveil */
+/* bande */
 .story-band {
   position: absolute; left: -5%; width: 110%; height: 14vh; top: -20vh; z-index: 2; pointer-events: none;
   background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.14) 35%, rgba(255, 255, 255, 0.04) 65%, transparent);
@@ -227,8 +227,8 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #story.glitch .story-band { animation: storyBand 1s ease-in; }
 #story.glitch .story-lines { animation: storyJolt 0.45s steps(3); }
 
-/* affichage minimal : voyant REC, compteur, fil d'avancement, « passer » */
-.story-osd {   /* sous les lignes de balayage, comme le reste de l'image : un peu de grisaille */
+/* REC, compteur, bouton passer */
+.story-osd {
   position: absolute; z-index: 4; font-size: clamp(16px, 1.6vw, 22px); letter-spacing: 0.24em; opacity: 0.7;
   filter: blur(0.5px) saturate(0.55) contrast(0.9); animation: osdWobble 0.9s steps(2) infinite;
 }
@@ -247,7 +247,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 @keyframes storyRec { 50% { opacity: 0.35; } }
 @keyframes osdWobble { 50% { transform: translate(0.6px, -0.4px); } }
 
-/* le texte */
+/* texte */
 .story-lines { position: absolute; z-index: 1; left: 50%; top: 47%; transform: translate(-50%, -50%); width: min(88vw, 980px); height: 62vh; }
 .story-beat {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.45em;
@@ -280,7 +280,7 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
   #story.glitch .story-band, #story.glitch .story-lines, .story-rec, .story-osd { animation: none !important; }
 }
 
-/* le lien final : programmer le magnétoscope avec les trois heures du dimanche */
+/* ecran du code magneto */
 #code {
   position: fixed; inset: 0; display: none; align-items: center; justify-content: center; overflow: hidden;
   background: radial-gradient(ellipse at center, #07140c 0%, #020604 70%); color: #9dffb0; font-family: 'VT323', monospace;
@@ -312,12 +312,12 @@ body { font-family: 'VT323', ui-monospace, monospace; -webkit-font-smoothing: an
 #code .cd-pad button:hover, #code .cd-pad button:focus-visible { background: linear-gradient(180deg, #2e4237, #16231b); outline: none; }
 #code .cd-pad button:active { transform: translateY(2px); box-shadow: none; }
 
-/* ---------------------------------------------------------------- téléphone */
-/* zones sûres (encoche, barre d'accueil iOS) */
+/* ===== mobile */
+/* encoche iphone */
 #hud .tl, #hud .tr, #code .tl, #code .tr, .story-osd.tl, .story-osd.tr { top: max(4vh, env(safe-area-inset-top)); }
 #hud .bl, #hint, .story-skip, #code .br { bottom: max(4vh, calc(env(safe-area-inset-bottom) + 12px)); }
-html.touch #eject, html.touch .story-skip { padding: 12px 18px; }   /* cibles de doigt plus grandes */
-html.touch .mem .lbl { opacity: 0.75; transform: translate(-50%, 6px); }   /* pas de survol : légende visible */
+html.touch #eject, html.touch .story-skip { padding: 12px 18px; }   /* plus gros boutons */
+html.touch .mem .lbl { opacity: 0.75; transform: translate(-50%, 6px); }   /* pas de hover sur tel */
 @media (max-width: 600px) {
   #hud { font-size: 16px; }
   #hud .bl { font-size: 13px; left: 5vw; right: 5vw; }

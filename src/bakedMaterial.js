@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 
-// Brouillard partagé par tous les matériaux maison (exponentiel + plus dense près du sol).
+// brouillard (meme pour tous les materiaux), plus epais en bas
 export const fog = {
   uFogColor: { value: new THREE.Color(0.012, 0.018, 0.026) },
   uFogDensity: { value: 0.08 },
   uFogHeight: { value: 1.2 },
 };
 
-// Matériau « éclairage cuit » : la texture est un JPG encodé en log2 (16 diaphs) produit
-// depuis la cuisson Cycles (lancer de rayons). Décodage : L = 2^(E*16 - 12).
+// materiau avec la lumiere bakée dans blender (cycles)
+// le jpg est encodé en log2 pour garder du hdr, voir tools/encode_bake.py
+// decodage : L = 2^(E*16 - 12)
 export function createBakedMaterial(map, { exposure = 1, tint = new THREE.Color(1, 1, 1) } = {}) {
   map.colorSpace = THREE.NoColorSpace;
   map.flipY = false;
@@ -45,9 +46,8 @@ export function createBakedMaterial(map, { exposure = 1, tint = new THREE.Color(
   });
 }
 
-// Variante réfléchissante (carrosserie laquée, vitres) : lumière cuite + reflet du ciel panoramique
-// calculé en temps réel selon l'angle de vue (Fresnel). Plus la surface cuite est sombre (vitres),
-// plus le reflet domine — comme un verre noir.
+// pareil mais avec un reflet du ciel (pour le train et les vitres)
+// fresnel trouvé sur un tuto, + c'est sombre + ca reflete
 export function createBakedReflectiveMaterial(map, sky, { exposure = 1, skyExposure = 1, strength = 0.5 } = {}) {
   map.colorSpace = THREE.NoColorSpace; map.flipY = false; map.anisotropy = 8;
   return new THREE.ShaderMaterial({
@@ -69,11 +69,11 @@ export function createBakedReflectiveMaterial(map, sky, { exposure = 1, skyExpos
         vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vWorld);
         if (dot(N, V) < 0.0) N = -N;
         vec3 R = reflect(-V, N);
-        // sous l'horizon : le miroir d'eau renvoie le ciel inversé
+        // en dessous de l'horizon on inverse le ciel (pour l'eau)
         vec3 env = R.y >= 0.0 ? sky(R) : sky(vec3(R.x, -R.y, R.z)) * 0.85;
         float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         float lum = dot(L, vec3(0.2126, 0.7152, 0.0722)) / max(uExposure, 1e-4);
-        float dark = 1.0 - smoothstep(0.03, 0.6, lum);        // vitres noires = miroir
+        float dark = 1.0 - smoothstep(0.03, 0.6, lum);        // vitres = miroir
         float k = uStrength * mix(fres, mix(0.35, 1.0, fres), dark);
         vec3 c = L + env * k;
         float d = distance(cameraPosition, vWorld);

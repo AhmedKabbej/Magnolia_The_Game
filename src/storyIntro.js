@@ -1,7 +1,7 @@
-// Écran d'intro : le rêve, le réveil, les trois souvenirs. Calé sur la voix de public/Intro.MP3 (70 s).
-// Les temps (secondes) viennent d'une transcription mot à mot de l'audio : chaque ligne apparaît quand la voix la dit.
-// L'horloge est celle du <audio> lui-même (currentTime) : si le son démarre en retard ou bufferise, le texte attend.
-//   dream : plan du rêve (rose, flou). wake : coupure de bande au réveil. wiper : la ligne déclenche un coup d'essuie-glace.
+// intro, synchro avec public/Intro.MP3 (70s)
+// les temps je les ai notés a la main en ecoutant l'audio
+// on se base sur audio.currentTime sinon ca se decale
+// dream = style reve, wake = coupure, wiper = son essuie glace
 const BEATS = [
   { at: 0.1, dream: true, lines: [[0.1, 'Un dimanche dans les collines.'], [2.2, 'Papa disait qu\'elles respiraient.']] },
   { at: 4.75, dream: true, lines: [[4.75, 'Un arrêt de bus, la nuit.'], [7.1, 'J\'attendais quelqu\'un.'], [8.7, 'Des phares, au loin.'], [10.65, 'Ils ne se rapprochaient jamais.']] },
@@ -20,8 +20,8 @@ const BEATS = [
   { at: 61.4, lines: [[61.4, 'Ses essuie-glaces font…']] },
   { at: 63.3, wiper: true, lines: [[63.3, 'chhh…', 'chhh'], [64.9, 'chhh…', 'chhh'], [66.5, 'chhh…', 'chhh']] },
 ];
-const END = 70.2;        // fin du fichier audio
-const OUT_EARLY = 0.35;  // un plan s'efface un peu avant le suivant
+const END = 70.2;        // duree du mp3
+const OUT_EARLY = 0.35;
 
 function fadeOut(el, sec) {
   const v0 = el.volume, t0 = performance.now();
@@ -37,7 +37,7 @@ const tc = (s) => { s = Math.max(0, Math.floor(s)); return `0:${String(Math.floo
 function buildBeat(b) {
   const beat = document.createElement('div');
   beat.className = 'story-beat' + (b.dream ? ' dream' : '');
-  // toutes les lignes sont posées d'avance (invisibles) : rien ne saute quand une nouvelle apparaît
+  // on cree tout au debut en invisible sinon le texte saute
   b.lines.forEach(([, t, cls]) => {
     const line = document.createElement('div');
     line.className = 'story-line' + (cls ? ' ' + cls : '');
@@ -61,7 +61,7 @@ export function playStory(audio) {
   const t0 = performance.now();
   let over = false, raf = 0;
   let beatIdx = -1, beatEl = null, shown = 0;
-  // horloge : l'audio s'il joue ; sinon (lecture refusée) le temps réel
+  // si l'audio marche pas on prend le temps normal
   let fallback = false;
   const now = () => (fallback ? (performance.now() - t0) / 1000 : music.currentTime);
 
@@ -86,7 +86,6 @@ export function playStory(audio) {
       bar.style.transform = `scaleX(${Math.min(1, t / END)})`;
 
       const next = BEATS[beatIdx + 1];
-      // le plan courant s'efface juste avant le suivant
       if (beatEl && next && t >= next.at - OUT_EARLY) beatEl.classList.add('out');
       if (next && t >= next.at) {
         if (beatEl) { const old = beatEl; old.classList.add('out'); setTimeout(() => old.remove(), 700); }
@@ -110,7 +109,7 @@ export function playStory(audio) {
       raf = requestAnimationFrame(loop);
     };
 
-    // pas de saut accidentel au clavier juste après le lancement ; le bouton, lui, passe toujours
+    // pour pas skip par erreur au debut
     skipFn = (force) => { if (force || performance.now() - t0 > 1000) end(true); };
     music.addEventListener('ended', () => end(false));
     root.classList.add('show');

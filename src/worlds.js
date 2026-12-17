@@ -6,13 +6,10 @@ import { createBakedMaterial, createBakedReflectiveMaterial, fog } from './baked
 import { createDust } from './atmosphere.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/worlds/';
-// réglages artistiques par monde (exposition, bloom)
+// reglages des mondes
 const WORLD_SETTINGS = {
-  // lookLift : regard de base un peu plus haut
-  // interact : ce qu'on peut faire au bout du chemin (clic). mat = maillage cliquable (matériau d'origine), box = zone cliquable [centre, taille]
-  //   sit   : s'asseoir sur la chaise, regarder les nuages
-  //   bench : s'asseoir dans l'abri, des phares approchent au loin… et s'éteignent
-  //   ride  : monter à l'avant du train, il part
+  // lookLift = la camera regarde un peu plus haut
+  // interact = le truc cliquable a la fin (sit / bench / ride)
   collines: { interact: { kind: 'sit', mat: 'BAKED_collines_props' }, lookLift: 0.6, skyRot: 0.27, exposure: 0.15, bloom: { threshold: 1.2, strength: 0.25 }, fogMul: 0.8, fog: 0.0018, saturation: 1.75, contrast: 1.2 },
   arret: { interact: { kind: 'bench', box: [[5.2, 1.35, -30], [3.4, 2.7, 2]], seat: [5.2, 1.27, -30.15], look: [1.8, 1.0, 40] }, textGain: 0.85, exposure: 0.75, bloom: { threshold: 0.9, strength: 0.6 }, saturation: 1.3, contrast: 1.35 },
   train: { interact: { kind: 'ride', mat: 'BAKED_train_props', seat: [0, 8.7, -38.4], look: [0, 7.4, 30] }, skyRot: 0.1, skyMul: 1.9, exposure: 0.15, bloom: { threshold: 1.2, strength: 0.3 }, saturation: 1.3, contrast: 1.15 },
@@ -26,7 +23,7 @@ export function loadWorld(id) {
   return cache[id];
 }
 
-// ciel panoramique (rendu Cycles, encodé log2)
+// ciel 360 (rendu dans blender)
 function createSky(tex, exposure) {
   tex.colorSpace = THREE.NoColorSpace; tex.flipY = true;
   tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -39,7 +36,7 @@ function createSky(tex, exposure) {
       uniform sampler2D uSky; uniform float uExposure, uRot; varying vec3 vDir;
       void main(){
         vec3 d = normalize(vDir);
-        float u = atan(d.z, d.x) / 6.2831853 + 0.75 + uRot;   // centre du panorama = -Z (avant de la caméra Blender)
+        float u = atan(d.z, d.x) / 6.2831853 + 0.75 + uRot;   // decalage pour que ca colle avec blender
         float v = asin(clamp(d.y, -1.0, 1.0)) / 3.14159265 + 0.5;
         vec3 e = texture2D(uSky, vec2(u, v)).rgb;
         gl_FragColor = vec4(exp2(e * 16.0 - 12.0) * uExposure, 1.0);
@@ -50,7 +47,7 @@ function createSky(tex, exposure) {
   return m;
 }
 
-// hauteur du terrain : le sol exporté est une grille régulière → interpolation bilinéaire
+// hauteur du sol (pour l'herbe)
 function makeHeightSampler(meshes) {
   const pts = [];
   for (const m of meshes) {
@@ -67,7 +64,7 @@ function makeHeightSampler(meshes) {
     const gx = Math.round((pts[i] - minX) * sx), gz = Math.round((pts[i + 2] - minZ) * sz);
     const k = gz * N + gx; grid[k] = isNaN(grid[k]) ? pts[i + 1] : Math.max(grid[k], pts[i + 1]);
   }
-  // bouche les trous éventuels (grille source ≠ N)
+  // au cas ou il manque des points
   for (let pass = 0; pass < 4; pass++) for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const k = z * N + x; if (!isNaN(grid[k])) continue;
     let acc = 0, c = 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < N && zz < N && !isNaN(grid[zz * N + xx])) { acc += grid[zz * N + xx]; c++; } }
@@ -82,7 +79,7 @@ function makeHeightSampler(meshes) {
   };
 }
 
-// herbe instanciée animée par le vent (collines)
+// herbe (instancedmesh) qui bouge avec le vent
 function createGrass(groundMeshes, area, count = 60000, groundTex = null, groundSize = 420, exposure = 1) {
   const blade = new THREE.PlaneGeometry(0.035, 0.32, 1, 4);
   blade.translate(0, 0.16, 0);
@@ -109,7 +106,7 @@ function createGrass(groundMeshes, area, count = 60000, groundTex = null, ground
       uniform vec3 uFogColor; uniform float uFogDensity, uFogHeight, uExposure; uniform sampler2D uGround; varying float vH; varying vec3 vWorld; varying float vRnd; varying vec2 vGuv;
       void main(){
         vec3 g = exp2(texture2D(uGround, vGuv).rgb * 16.0 - 12.0) * uExposure;
-        // pointes plus claires et plus jaunes (translucidité au soleil), base dans l'ombre
+        // haut plus clair, bas plus sombre
         vec3 c = g * mix(0.35, 1.25, vH) * (0.7 + 0.6 * vRnd);
         c *= mix(vec3(1.0), vec3(1.15, 1.1, 0.75), vH * vRnd);
         float d = distance(cameraPosition, vWorld);
@@ -122,7 +119,7 @@ function createGrass(groundMeshes, area, count = 60000, groundTex = null, ground
   const m4 = new THREE.Matrix4(); const q = new THREE.Quaternion(); const s = new THREE.Vector3(); const p = new THREE.Vector3(); const e = new THREE.Euler();
   let n = 0;
   for (let i = 0; i < count; i++) {
-    // densité plus forte près du chemin de caméra
+    // plus d'herbe pres de la camera
     const u = Math.random(), v = Math.pow(Math.random(), 1.6) * (Math.random() < 0.5 ? -1 : 1);
     const x = area.cx + v * area.hw, z = area.z0 + u * (area.z1 - area.z0);
     const y = height(x, z);
@@ -137,7 +134,7 @@ function createGrass(groundMeshes, area, count = 60000, groundTex = null, ground
   return mesh;
 }
 
-// miroir d'eau (train) : reflet net, ondulations légères, teinte du sel
+// eau qui reflete (monde train)
 function createMirrorWater({ size = [400, 400], y = 0, strength = 0.92, tint = [1, 0.96, 0.95], base = [0.5, 0.45, 0.48] }) {
   const shader = {
     name: 'MirrorWater',
@@ -214,9 +211,9 @@ async function buildWorld(id) {
   let progress = 0, target = 0;
   const tmp = new THREE.Vector3(), tmpL = new THREE.Vector3(), right = new THREE.Vector3();
 
-  // ------------------------------------------------ interaction de fin de chemin (voir WORLD_SETTINGS.interact)
+  // ===== truc cliquable a la fin
   const ia = ws.interact || null;
-  let target3 = null;                       // objet cliquable
+  let target3 = null;
   if (ia?.mat) gltf.scene.traverse((o) => { if (!target3 && o.isMesh && o.userData.srcMat === ia.mat) target3 = o; });
   if (ia?.box) {
     target3 = new THREE.Mesh(new THREE.BoxGeometry(...ia.box[1]), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -227,13 +224,13 @@ async function buildWorld(id) {
   if (ia?.kind === 'sit' && target3) {
     const box = new THREE.Box3().setFromObject(target3);
     const c = box.getCenter(new THREE.Vector3());
-    seatPos.set(c.x, box.min.y + 1.15, c.z);                     // hauteur des yeux, assis
+    seatPos.set(c.x, box.min.y + 1.15, c.z);                     // hauteur assis
     const end = path.getPointAt(1, new THREE.Vector3()), endLook = lookPath.getPointAt(1, new THREE.Vector3());
-    const dir = endLook.sub(end).setY(0).normalize();             // on garde l'orientation de fin de trajet
-    seatLook.copy(seatPos).addScaledVector(dir, 10).add(new THREE.Vector3(0, 14, 0));   // ~55° vers le haut
+    const dir = endLook.sub(end).setY(0).normalize();
+    seatLook.copy(seatPos).addScaledVector(dir, 10).add(new THREE.Vector3(0, 14, 0));   // regarde vers le haut
   } else if (ia?.seat) { seatPos.set(...ia.seat); seatLook.set(...ia.look); }
 
-  // arrêt de bus : deux phares au loin sur la route
+  // phares (bus)
   let lights = null;
   if (ia?.kind === 'bench') {
     const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -246,7 +243,7 @@ async function buildWorld(id) {
     for (const x of [-0.8, 0.8]) { const sp = new THREE.Sprite(mat); sp.position.x = x; sp.scale.setScalar(2.2); lights.add(sp); }
     lights.visible = false; scene.add(lights);
   }
-  // train : le maillage du train (bouge quand il part)
+  // le train
   const train = ia?.kind === 'ride' ? target3 : null;
   const trainZ0 = train ? train.position.z : 0;
 
@@ -270,7 +267,7 @@ async function buildWorld(id) {
       this.saidDeep = this.saidEnd = false; fog.uFogColor.value.copy(fogColor); fog.uFogDensity.value = ws.fog ?? meta.fog.density; fog.uFogHeight.value = 40; },
     scroll(d) { if (active) return; target = THREE.MathUtils.clamp(target + d * (meta.camera.speed || 0.35), 0, 1); },
     progress: () => progress,
-    // point d'ancrage dans le décor (souvenirs cliquables) : entre le chemin de la caméra et ce qu'elle regarde
+    // position des souvenirs
     anchor(p, side, out) {
       const a = path.getPointAt(Math.min(1, p), new THREE.Vector3()), b = lookPath.getPointAt(Math.min(1, p), new THREE.Vector3());
       const r = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3(0, 1, 0)).normalize();
@@ -279,7 +276,7 @@ async function buildWorld(id) {
     resize(w, h) { camera.aspect = w / h; const f = meta.camera.fov || 40; camera.fov = w > h ? f : Math.min(75, f * 1.45); camera.updateProjectionMatrix(); },
     update(dt, t, parallax) {
       fog.uFogColor.value.copy(fogColor); fog.uFogDensity.value = ws.fog ?? meta.fog.density; fog.uFogHeight.value = 40;
-      target = Math.min(1, target + dt * (meta.camera.drift ?? 0.004));      // on dérive doucement, même sans toucher
+      target = Math.min(1, target + dt * (meta.camera.drift ?? 0.004));      // avance tout seul doucement
       progress += (target - progress) * Math.min(1, dt * 1.6);
       path.getPointAt(progress, tmp); lookPath.getPointAt(progress, tmpL);
       right.subVectors(tmpL, tmp).cross(new THREE.Vector3(0, 1, 0)).normalize();
@@ -287,18 +284,18 @@ async function buildWorld(id) {
       camera.position.copy(tmp).addScaledVector(right, parallax.x * (meta.camera.parallax ?? 0.35)).add(new THREE.Vector3(0, bob + parallax.y * 0.12, 0));
       tmpL.addScaledVector(right, parallax.x * (meta.camera.parallax ?? 0.35) * 2.2).y += parallax.y * 0.4 + (ws.lookLift ?? 0);
       if (active) {
-        // on rejoint la place (≈ 4 s), puis la tête bouge à peine avec la souris
+        // on va a la place assise
         k = Math.min(1, k + dt / 4); tA += dt;
         const e = k * k * (3 - 2 * k);
         let ride = 0;
-        if (train && tA > 5) {           // le train part : accélère, puis file
+        if (train && tA > 5) {           // le train part
           const t2 = tA - 5, acc = 1.6, vmax = 26, tv = vmax / acc;
           ride = t2 < tv ? 0.5 * acc * t2 * t2 : 0.5 * acc * tv * tv + vmax * (t2 - tv);
           ride = Math.min(ride, 200);
           train.position.z = trainZ0 + ride;
           if (t2 > 13) finished = true;
         }
-        if (lights) {                    // des phares approchent… ralentissent… s'éteignent
+        if (lights) {                    // les phares arrivent puis s'eteignent
           const t2 = tA - 5;
           lights.visible = t2 > 0;
           if (t2 > 0) {
@@ -316,13 +313,13 @@ async function buildWorld(id) {
         camera.position.lerpVectors(fromPos, tmp, e);
         camera.lookAt(fromLook.clone().lerp(tmpL, e));
       } else camera.lookAt(tmpL);
-      sky.material.uniforms.uRot.value = (ws.skyRot ?? 0) + t * (meta.skySpin ?? 0.0012);   // les nuages dérivent
+      sky.material.uniforms.uRot.value = (ws.skyRot ?? 0) + t * (meta.skySpin ?? 0.0012);   // nuages qui bougent
       for (const m of Object.values(mats)) if (m.uniforms.uRot) m.uniforms.uRot.value = sky.material.uniforms.uRot.value;
       if (extras.water) extras.water.material.uniforms.uTime.value = t;
       if (extras.grass) extras.grass.material.uniforms.uTime.value = t;
       dust.material.uniforms.uTime.value = t;
       dust.position.copy(camera.position).setY(0);
-      sky.position.copy(camera.position);   // ciel toujours centré (visible aussi dans les reflets)
+      sky.position.copy(camera.position);   // le ciel suit la camera
     },
   };
 }

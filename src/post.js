@@ -5,8 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-// Passe finale « cassette » : grain, aberration chromatique, vignette, courbure légère,
-// déchirures VHS, neige plein écran (transitions), extinction/allumage cathodique, dérive de couleur.
+// effet vhs sur tout l'ecran (grain, aberration, vignette, glitch, etc)
 const FinalShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -15,11 +14,11 @@ const FinalShader = {
     uGrain: { value: 0.055 },
     uChroma: { value: 0.0025 },
     uVignette: { value: 1.0 },
-    uStatic: { value: 0 },      // 0..1 neige plein écran
-    uGlitch: { value: 0 },      // déchirures horizontales
-    uPower: { value: 1 },       // 1 = allumé, 0 = éteint (effet tube)
-    uFade: { value: 0 },        // fondu au noir
-    uWrong: { value: 0 },       // dérive de teinte selon la boucle
+    uStatic: { value: 0 },      // neige
+    uGlitch: { value: 0 },      // glitch
+    uPower: { value: 1 },       // 1 = allumé 0 = eteint
+    uFade: { value: 0 },        // fade noir
+    uWrong: { value: 0 },       // couleur bizarre
     uCurve: { value: 0.035 },
     uContrast: { value: 1.35 },
     uSaturation: { value: 1.0 },
@@ -33,12 +32,12 @@ const FinalShader = {
       vec2 uv = vUv;
       vec2 c = uv - 0.5;
       uv = 0.5 + c * (1.0 + uCurve * dot(c, c) * 4.0) / (1.0 + uCurve);
-      // extinction cathodique : l'image s'écrase en ligne puis en point
+      // effet tv qui s'eteint
       float pw = clamp(uPower, 0.0, 1.0);
       float sy = mix(0.004, 1.0, smoothstep(0.0, 0.55, pw));
       float sx = mix(0.0, 1.0, smoothstep(0.0, 0.18, pw));
       vec2 pc = (uv - 0.5) / vec2(max(sx, 0.0001), sy) + 0.5;
-      // déchirures VHS
+      // glitch vhs
       float row = floor(uv.y * 90.0);
       float tear = step(1.0 - uGlitch * 0.35, h(vec2(row, floor(uTime * 15.0))));
       pc.x += tear * (h(vec2(row, uTime)) - 0.5) * 0.08 * uGlitch;
@@ -50,27 +49,27 @@ const FinalShader = {
       col.g = texture2D(tDiffuse, pc).g;
       col.b = texture2D(tDiffuse, pc - dir * ca).b;
       if (pc.x < 0.0 || pc.x > 1.0 || pc.y < 0.0 || pc.y > 1.0) col = vec3(0.0);
-      // contraste (courbe en S autour du gris moyen)
+      // contraste
       col = clamp(col, 0.0, 1.0);
       vec3 sc = col - 0.42;
       col = clamp(0.42 + sc * uContrast * (1.0 - 0.35 * abs(sc)), 0.0, 1.0);
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = clamp(mix(vec3(lum), col, uSaturation), 0.0, 1.0);
-      // dérive « fausse » : les ombres virent au vert sale, les hautes lumières au magenta
+      // les couleurs deviennent bizarres (vert / magenta)
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(col, col * vec3(0.9, 1.08, 0.92) + vec3(0.0, 0.01, 0.0) * (1.0 - l), uWrong * 0.6);
-      // neige plein écran
+      // neige
       float n = h(floor(gl_FragCoord.xy / 2.0) + floor(uTime * 24.0) * 7.13);
       col = mix(col, vec3(n * 0.85), uStatic);
       // grain
       float g = h(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5;
       col += g * uGrain;
-      // lignes de balayage très légères
+      // scanlines
       col *= 0.96 + 0.04 * sin(gl_FragCoord.y * 3.14159);
       // vignette
       float v = smoothstep(0.95, 0.25, length(c) * uVignette * 1.1);
       col *= mix(0.35, 1.0, v);
-      // point lumineux résiduel de l'extinction
+      // le petit point quand la tv s'eteint
       float dot0 = (1.0 - smoothstep(0.0, 0.12, pw)) * smoothstep(0.03, 0.0, length((uv - 0.5) * vec2(uRes.x / uRes.y, 1.0))) * step(0.001, pw);
       col = col * step(0.001, pw) + dot0 * 2.0;
       col = mix(col, vec3(0.0), uFade);
@@ -86,7 +85,7 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(renderPass);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.55, 0.6, 0.78);
   composer.addPass(bloom);
-  // OutputPass : tone mapping AgX (comme Blender) + sRGB ; la passe « cassette » vient ensuite, en espace écran
+  // tone mapping, et l'effet vhs apres
   composer.addPass(new OutputPass());
   const final = new ShaderPass(FinalShader);
   composer.addPass(final);

@@ -1,4 +1,4 @@
-# Cuisson Cycles + export glTF des salles de Magnolia — à exécuter dans Blender (TV_Souvenirs.blend)
+# bake + export des salles, a lancer dans blender (TV_Souvenirs.blend)
 import bpy, os, json, math
 from mathutils import Vector
 

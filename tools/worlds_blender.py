@@ -1,4 +1,4 @@
-# Espaces liminaux pour Magnolia — à exécuter dans Blender (avec tv_lib / tv_assets chargés dans ns)
+# script blender pour generer les 3 mondes (il faut tv_lib / tv_assets chargés avant)
 import bpy, bmesh, math, random, os, json
 from mathutils import Vector, noise
 
@@ -26,7 +26,7 @@ def new_world_scene(name, sun_elev=30, sun_rot=200, strength=0.6, air=1.0, dust=
         except Exception: pass
         nt.links.new(sky.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = strength
     else:
-        # nuit bleue : dégradé vertical
+        # ciel de nuit
         tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); cr = nt.nodes.new('ShaderNodeValToRGB')
         nt.links.new(tc.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs['Z'], cr.inputs[0])
         cr.color_ramp.elements[0].position = 0.45; cr.color_ramp.elements[0].color = (0.02, 0.035, 0.09, 1)
@@ -38,7 +38,7 @@ def new_world_scene(name, sun_elev=30, sun_rot=200, strength=0.6, air=1.0, dust=
     return sc, coll
 
 def cloud_material(name, color=(1, 1, 1), density=0.09, emission=None, emis_strength=0.0, scale=2.2):
-    """Cumulus volumétrique : sphère déformée par un fbm, base plate, densité en m^-1 (faible = vaporeux)."""
+    # nuage volumetrique (sphere + bruit)
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; nt.nodes.clear()
     L = nt.links.new
@@ -130,12 +130,12 @@ def grid_mesh(name, coll, sx, sy, nx, ny, zfun, mat, uv_planar=True):
     o = bpy.data.objects.new(name, me); coll.objects.link(o); me.materials.append(mat)
     return o
 
-# ---------------------------------------------------------------- chaise monobloc
+# ===== chaise en plastique
 def monobloc_chair(name, coll, mat, A):
     box, rod, cyl = A['box'], A['rod'], A['cyl']
     root = bpy.data.objects.new(name, None); coll.objects.link(root); P = []
     sh = 0.44
-    # assise creusée
+    # assise
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=14, y_segments=14, size=0.5)
     for v in bm.verts:
         x, y = v.co.x * 2, v.co.y * 2
@@ -148,18 +148,18 @@ def monobloc_chair(name, coll, mat, A):
     bv = seat.modifiers.new('B', 'BEVEL'); bv.width = 0.012; bv.segments = 4; bv.limit_method = 'ANGLE'
     seat.modifiers.new('S', 'SUBSURF').levels = 1
     P.append(seat)
-    # pieds évasés (section en L arrondie, approximée par des cylindres coniques)
+    # pieds
     for sx in (-1, 1):
         for sy in (-1, 1):
             top = Vector((sx * 0.19, sy * 0.18, sh - 0.03)); bot = Vector((sx * 0.25, sy * 0.25, 0.0))
             P.append(rod(name + '_Pied', coll, bot, top, 0.024, mat, 24))
             P.append(cyl(name + '_Patin', coll, 0.027, 0.03, 0.01, tuple(bot + Vector((0, 0, 0.005))), mat=mat))
-    # accoudoirs incurvés
+    # accoudoirs
     for sx in (-1, 1):
         a = Vector((sx * 0.25, -0.19, sh + 0.2)); b = Vector((sx * 0.25, 0.17, sh + 0.24))
         P.append(rod(name + '_Accoudoir', coll, a, b, 0.022, mat, 20))
         P.append(rod(name + '_AccPied', coll, Vector((sx * 0.235, -0.17, sh - 0.01)), a, 0.02, mat, 20))
-    # dossier : montants + lattes + traverse haute cintrée
+    # dossier
     by = 0.2
     for sx in (-1, 1):
         P.append(rod(name + '_Montant', coll, Vector((sx * 0.22, by, sh - 0.02)), Vector((sx * 0.24, by + 0.09, sh + 0.47)), 0.022, mat, 20))
@@ -174,12 +174,12 @@ def monobloc_chair(name, coll, mat, A):
     for p in P: p.parent = root
     return root
 
-# ---------------------------------------------------------------- MONDE 1 : collines
+# ===== monde 1 collines
 def hills_z(x, y):
     z = 7.0 * noise.noise(Vector((x / 90.0, y / 90.0, 0.3)))
     z += 3.0 * noise.noise(Vector((x / 35.0 + 5, y / 35.0, 1.7)))
     z += 0.35 * noise.noise(Vector((x / 6.0, y / 6.0, 4.2)))
-    # vallon doux le long du chemin de caméra (x ~ 0)
+    # creux au milieu pour le chemin
     z -= 2.5 * math.exp(-(x / 18.0) ** 2)
     return z
 
@@ -209,14 +209,14 @@ def build_collines(A):
     groups = {'ground': ([ground], (4096, 4096), 'planar'), 'props': ([o for o in chair.children_recursive if o.type == 'MESH'], (1024, 1024), 'smart')}
     return sc, coll, meta, groups, (0.5, 20, 3)
 
-# ---------------------------------------------------------------- MONDE 2 : arrêt de bus
+# ===== monde 2 bus
 def build_arret(A):
     box, rod, cyl = A['box'], A['rod'], A['cyl']
     sc, coll = new_world_scene('W_Arret', strength=0.35, night=True)
     asph = noisy_material('Asphalte', (0.02, 0.022, 0.03), (0.05, 0.05, 0.06), scale=0.3, rough=(0.45, 0.85), bump=0.3)
     side = noisy_material('Trottoir', (0.08, 0.08, 0.09), (0.15, 0.15, 0.16), scale=0.5, rough=(0.7, 0.9), bump=0.2)
     dirt = noisy_material('Terre', (0.02, 0.025, 0.035), (0.05, 0.05, 0.06), scale=0.1, rough=(0.8, 1.0), bump=0.5)
-    # route + trottoir : une seule grille (UV planaire), le trottoir est une marche à x > 3.5
+    # route + trottoir
     def road_z(x, y):
         wx = x + 1.0
         return 0.0 if wx < 3.45 else (0.15 if wx > 3.62 else 0.15 * (wx - 3.45) / 0.17)
@@ -248,7 +248,7 @@ def build_arret(A):
             P.append(box('ABRI_Poteau', coll, (0.06, 0.06, sh), (pc[0] + dx * sx / 2, pc[1] + dy * sy / 2, sh / 2 + 0.15), metal, 0.005))
     P.append(box('ABRI_Toit', coll, (sx + 0.5, sy + 0.4, 0.12), (pc[0], pc[1], sh + 0.21), roofm, 0.01))
     P.append(box('ABRI_Rebord', coll, (sx + 0.52, sy + 0.42, 0.03), (pc[0], pc[1], sh + 0.135), metal, 0.004))
-    # vitres : fond + côtés
+    # vitres
     P.append(box('ABRI_Vitre', coll, (sx, 0.02, sh - 0.2), (pc[0], pc[1] + sy / 2, sh / 2 + 0.2), glass))
     for dx in (-1, 1):
         P.append(box('ABRI_Vitre', coll, (0.02, sy, sh - 0.2), (pc[0] + dx * sx / 2, pc[1], sh / 2 + 0.2), glass))
@@ -261,7 +261,7 @@ def build_arret(A):
     P.append(box('ABRI_Horaires', coll, (0.35, 0.03, 0.5), (pc[0] - 1.0, pc[1] + sy / 2 - 0.03, 1.4), sign))
     l = bpy.data.lights.new('Lum_Abri', 'AREA'); l.size = 1.4; l.size_y = 0.3; l.shape = 'RECTANGLE'; l.energy = 160; l.color = (0.92, 0.8, 1.0)
     lo = bpy.data.objects.new('Lum_Abri', l); coll.objects.link(lo); lo.location = (pc[0], pc[1], sh + 0.08)
-    # poteau électrique + câbles
+    # poteau + cables
     wood = noisy_material('Bois_Poteau', (0.05, 0.035, 0.025), (0.1, 0.07, 0.05), scale=2, rough=(0.7, 0.9))
     poles = []
     for k, py in enumerate((-40, 0, 40, 80, 120)):
@@ -277,9 +277,9 @@ def build_arret(A):
                 pts.append(p)
             for p1, p2 in zip(pts[:-1], pts[1:]):
                 P.append(rod('CABLE', coll, p1, p2, 0.012, cable, 6))
-    # lampadaire lointain éteint, borne
+    # lampadaire
     props += P
-    # nuages roses illuminés de l'intérieur
+    # nuages roses
     cm = cloud_material('Nuage_Rose', (0.85, 0.55, 0.85), density=0.07, emission=(1.0, 0.45, 0.8), emis_strength=0.012, scale=1.8)
     random.seed(11)
     for i in range(9):
@@ -295,7 +295,7 @@ def build_arret(A):
     groups = {'route': ([route], (256, 4096), 'planar'), 'champ': ([champ], (1024, 1024), 'planar'), 'props': ([o for o in props if o.type == 'MESH'], (2048, 2048), 'smart')}
     return sc, coll, meta, groups, (2.6, 8, 1.65)
 
-# ---------------------------------------------------------------- MONDE 3 : train sur le miroir
+# ===== monde 3 train (ancienne version)
 def build_train(A):
     box, rod, cyl = A['box'], A['rod'], A['cyl']
     sc, coll = new_world_scene('W_Train', sun_elev=6, sun_rot=250, strength=0.5, air=2.0, dust=2.5, ozone=1.5)
@@ -306,7 +306,7 @@ def build_train(A):
     track = [box('PISTE_Ballast', coll, (2.6, 400, 0.12), (0, 40, 0.03), ballast, 0.02)]
     for dx in (-0.72, 0.72):
         track.append(box('RAIL', coll, (0.07, 400, 0.14), (dx, 40, 0.16), railm, 0.005))
-    # traverses : un objet + modificateur tableau
+    # traverses avec un array
     tr = box('TRAVERSES', coll, (2.2, 0.24, 0.1), (0, -160, 0.1), sleeper, 0.01)
     ar = tr.modifiers.new('A', 'ARRAY'); ar.count = 660; ar.relative_offset_displace = (0, 2.5, 0)
     track.append(tr)
@@ -358,7 +358,7 @@ def build_train(A):
     groups = {'piste': (track, (2048, 2048), 'smart'), 'props': ([o for o in P if o.type == 'MESH'], (4096, 4096), 'smart')}
     return sc, coll, meta, groups, (-9, 20, 2)
 
-# ---------------------------------------------------------------- pipeline : ciel, cuisson, export
+# ===== bake + export
 def render_sky(sc, coll, cam_loc, out_path, res=(4096, 2048), samples=64):
     cd = bpy.data.cameras.new('PanoCam'); cd.type = 'PANO'
     try: cd.panorama_type = 'EQUIRECTANGULAR'
@@ -381,10 +381,10 @@ def render_sky(sc, coll, cam_loc, out_path, res=(4096, 2048), samples=64):
     r.image_settings.file_format = 'PNG'
 
 def bake_world(sc, wid, groups, samples=48):
-    """groups : {clé: (objets, (largeur, hauteur), 'planar'|'smart')}"""
+    # groups = {nom: (objets, (w, h), 'planar' ou 'smart')}
     bpy.context.window.scene = sc
     vl = bpy.context.view_layer
-    # appliquer modificateurs + détacher
+    # applique les modifiers
     allo = [o for g in groups.values() for o in g[0]]
     bpy.ops.object.select_all(action='DESELECT')
     for o in allo:
@@ -427,7 +427,7 @@ def export_world(sc, wid, groups, meta):
     meta['sky'] = f'{wid}_sky.jpg'
     with open(f'{MAGW}/{wid}.json', 'w') as f: json.dump(meta, f, indent=1)
 
-# ---------------------------------------------------------------- MONDE 3 bis : maglev réaliste sur voie surélevée
+# ===== monde 3 v2 : le maglev
 def superellipse_ring(a, b, n, seg):
     pts = []
     for i in range(seg):
@@ -439,14 +439,14 @@ def superellipse_ring(a, b, n, seg):
     return pts
 
 def maglev_car(name, coll, mats, y0, L, nose_front=False, nose_back=False, W=3.35, H=3.5, bottom=0.0, nose_len=11.0, seg=56, rpm=4):
-    """Caisse lissée par sections. Avant = -Y. mats : dict peinture/vitre/joint/bande."""
+    # corps du train, l'avant c'est -Y
     bm = bmesh.new()
     n_r = int(L * rpm) + 1
     rings = []
     meta = []
     for i in range(n_r):
         yl = L * i / (n_r - 1)
-        # profil du nez (canard) : largeur et hauteur réduites, base presque plate
+        # forme du nez
         wf, hf, t = 1.0, 1.0, 1.0
         if nose_front and yl < nose_len:
             t = yl / nose_len
@@ -472,21 +472,21 @@ def maglev_car(name, coll, mats, y0, L, nose_front=False, nose_back=False, W=3.3
             xr = cx / max(a, 0.01); zr = (cz - zc) / max(b, 0.01)
             mi = 0   # peinture
             nose_t = t if (nose_front and yl < nose_len) or (nose_back and L - yl < nose_len) else 1.0
-            # pare-brise noir enveloppant (comme la référence)
+            # pare brise
             if nose_t < 0.9 and nose_t > 0.32 and zr > 0.12 - (0.9 - nose_t) * 0.6 and abs(xr) < 0.98:
                 mi = 1
-            # hublots passagers
+            # fenetres
             elif nose_t >= 0.999 and 0.18 < zr < 0.55 and abs(xr) > 0.9:
                 p = (yl % 1.55)
                 if 0.25 < p < 1.2 and 1.6 < yl < L - 1.6: mi = 1
-            # bande décorative fine
+            # bande
             elif nose_t > 0.5 and -0.42 < zr < -0.36 and abs(xr) > 0.85:
                 mi = 3
-            # joints de caisse
+            # joints
             if (yl < 0.35 and not nose_front) or (L - yl < 0.35 and not nose_back):
                 mi = 2
             f.material_index = mi
-    # capuchons
+    # bouts
     if not nose_front: bm.faces.new(list(reversed(rings[0])))
     else:
         c = bm.verts.new((0, y0 - 0.05, meta[0][4]))
@@ -503,11 +503,11 @@ def maglev_car(name, coll, mats, y0, L, nose_front=False, nose_back=False, W=3.3
     return o
 
 def sweep_beam(name, coll, pts, w, t, mat):
-    """Poutre continue de section rectangulaire balayée le long d'une polyligne (plan XZ)."""
+    # poutre le long d'une ligne
     bm = bmesh.new(); rings = []
     for i, p in enumerate(pts):
         tg = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        side = tg.cross(Vector((0, 1, 0))).normalized()   # dans le plan de l'arche
+        side = tg.cross(Vector((0, 1, 0))).normalized()
         depth = Vector((0, 1, 0))
         ring = [bm.verts.new(p + side * sx * w / 2 + depth * sy * t / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         rings.append(ring)
@@ -532,9 +532,9 @@ def build_train(A):
     concrete = noisy_material('Beton_Voie', (0.42, 0.42, 0.43), (0.62, 0.62, 0.63), scale=0.6, rough=(0.55, 0.8), bump=0.25)
     dark = principled('Fente_Voie', (0.02, 0.022, 0.025), 0.6)
     lamp = principled('Phare_Maglev', (1, 1, 1), 0.2, emit=(1.0, 0.97, 0.9), emit_strength=40)
-    G = 7.0       # dessus de la voie
+    G = 7.0       # hauteur voie
     track, P = [], []
-    # voie : blocs de 6 m avec joints, fente latérale, rails supérieurs
+    # la voie
     blk = box('VOIE_Bloc', coll, (2.6, 5.94, 1.8), (0, -180, G - 0.9), concrete, 0.03)
     a = blk.modifiers.new('A', 'ARRAY'); a.count = 84; a.relative_offset_displace = (0, 1.0101, 0); blk.modifiers.move(1, 0)
     track.append(blk)
@@ -543,7 +543,7 @@ def build_train(A):
         a = sl.modifiers.new('A', 'ARRAY'); a.count = 84; a.relative_offset_displace = (0, 1.0727, 0); track.append(sl)
         rl = box('VOIE_Rail', coll, (0.28, 504, 0.12), (sx * 0.85, 72, G + 0.06), concrete, 0.02); track.append(rl)
         lip = box('VOIE_Levre', coll, (0.25, 504, 0.35), (sx * 1.42, 72, G - 0.2), concrete, 0.03); track.append(lip)
-    # piliers en arche (deux jambes cintrées par pile)
+    # piliers
     for k in range(17):
         py = -170 + k * 30
         track.append(box('PILE_Chapeau', coll, (3.4, 1.6, 0.7), (0, py, G - 2.15), concrete, 0.06))
@@ -555,21 +555,21 @@ def build_train(A):
                 z = (G - 2.3) - (G + 1.0) * u
                 pts.append(Vector((x, py, z)))
             track.append(sweep_beam('PILE_Jambe', coll, pts, 0.75, 0.9, concrete))
-    # train : motrice (nez), 2 voitures, motrice arrière
+    # train : avant + 2 wagons + arriere
     L1, L2 = 27.0, 25.0
     cars = []
     y = 40.0
     specs = [(L1, True, False), (L2, False, False), (L2, False, False), (L1, False, True)]
     for i, (L, nf, nb) in enumerate(specs):
         cars.append(maglev_car(f'MAGLEV_Caisse{i}', coll, mats, y, L, nose_front=nf, nose_back=nb, bottom=G + 0.22))
-        # jupes qui enserrent la voie
+        # bas du train
         for sx in (-1, 1):
             P.append(box(f'MAGLEV_Jupe{i}', coll, (0.12, L - (11 if (nf or nb) else 0.8), 1.25), (sx * 1.6, y + L / 2 + (5.2 if nf else -5.2 if nb else 0), G - 0.25), paint, 0.04))
-        # soufflet entre voitures
+        # entre les wagons
         if i < 3:
             P.append(box(f'MAGLEV_Soufflet{i}', coll, (2.9, 0.7, 3.0), (0, y + L + 0.25, G + 1.8), joint, 0.15))
         y += L + 0.5
-    # phares + feux
+    # phares
     for sx in (-1, 1):
         hl = cyl('MAGLEV_Phare', coll, 0.16, 0.16, 0.05, (sx * 0.62, 40.0 + 3.0, G + 0.95), rot=(math.pi / 2, 0, sx * 0.5), mat=lamp, verts=24)
         P.append(hl)

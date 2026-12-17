@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Recolle les fichiers découpés par tools/split_big_files.sh (après un git clone).
+# recolle les morceaux (a lancer apres un git clone)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

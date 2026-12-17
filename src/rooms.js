@@ -7,7 +7,7 @@ import { makeFlicker } from './flicker.js';
 
 const BASE = import.meta.env.BASE_URL + 'assets/rooms/';
 
-// Réglages artistiques par salle (complètent les métadonnées exportées par Blender)
+// reglages par salle
 export const ROOM_SETTINGS = {
   s01: {
     title: 'RÉGIE', fogColor: [0.006, 0.009, 0.014], fogDensity: 0.08, exposure: 0.8,
@@ -26,7 +26,7 @@ export const ROOM_SETTINGS = {
   },
 };
 
-// « 12:00 » vert du magnétoscope déréglé (comme dans l'intro)
+// le 12:00 vert du magneto
 let clockTex = null;
 function clockTexture() {
   if (clockTex) return clockTex;
@@ -35,7 +35,7 @@ function clockTexture() {
   g.fillStyle = '#020403'; g.fillRect(0, 0, 256, 192);
   g.font = "400 96px VT323, ui-monospace, monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.shadowColor = '#5dff86'; g.shadowBlur = 18; g.fillStyle = '#9dffb0';
-  g.translate(0, 192); g.scale(1, -1);   // les UV des écrans sont inversées verticalement
+  g.translate(0, 192); g.scale(1, -1);   // uv a l'envers
   g.fillText('12:00', 128, 100);
   clockTex = new THREE.CanvasTexture(c); clockTex.colorSpace = THREE.SRGBColorSpace;
   return clockTex;
@@ -55,8 +55,8 @@ export async function loadRoom(prefix, manager) {
   return new Room(prefix, gltf, meta, texRoom, texProps);
 }
 
-const RED = [1.0, 0.02, 0.006];   // le bon écran
-const GREY = [0.6, 0.6, 0.62];    // tous les autres
+const RED = [1.0, 0.02, 0.006];   // bon ecran
+const GREY = [0.6, 0.6, 0.62];    // les autres
 
 class Room {
   constructor(prefix, gltf, meta, texRoom, texProps) {
@@ -81,14 +81,14 @@ class Room {
         const sm = screenMeta[name] || {};
         const mat = createScreenMaterial({ tint: sm.tint, intensity: (sm.intensity ?? 1) * 1.15, style: sm.style ?? 0.2 });
         o.material = mat;
-        o.userData.screen = { name, world: null, meta: sm };   // voir assignWorld()
+        o.userData.screen = { name, world: null, meta: sm };   // rempli dans assignWorld
         this.screens.push(o);
       } else {
         const matName = (o.material && o.material.name) || '';
         o.material = matName.includes('_room') ? this.matRoom : this.matProps;
       }
     });
-    // objets mobiles (chaise, télés) : pivot centré pour les rotations « fausses »
+    // pivot au centre pour pouvoir tourner la chaise / les tv
     for (const child of [...root.children]) {
       if (child.name.startsWith('CHAISE__') || child.name.startsWith('TV__')) {
         const box = new THREE.Box3().setFromObject(child);
@@ -102,9 +102,8 @@ class Room {
         this.movers[child.name] = pivot;
       }
     }
-    // Dans les .glb, les SCREEN__ sont à la racine, pas sous leur TV__ : quand une télé bouge (applyLoop),
-    // son écran restait sur place et traversait la carcasse (écran à moitié noir, bord courbe).
-    // On rattache chaque écran au pivot de la télé qui le contient (les noms ne concordent pas toujours).
+    // bug : quand une tv bougeait l'ecran restait sur place (ils sont pas enfants des tv dans le glb)
+    // du coup on cherche la tv qui contient l'ecran et on l'accroche dessus
     root.updateMatrixWorld(true);
     const tvPivots = Object.entries(this.movers).filter(([k]) => k.startsWith('TV__')).map(([, p]) => p);
     for (const s of this.screens) {
@@ -118,7 +117,7 @@ class Room {
         if (d < bestD) { bestD = d; best = p; }
       }
       if (best) { best.attach(node); s.userData.tvPivot = best; }
-      // centre/normale de l'écran dans son repère local : la caméra plonge au bon endroit même si la télé a bougé
+      // pour que le zoom aille au bon endroit meme si la tv a bougé
       const sm = s.userData.screen.meta;
       s.updateMatrixWorld(true);
       s.userData.localCenter = s.worldToLocal(sm.center ? new THREE.Vector3(...sm.center) : c.clone());
@@ -126,7 +125,7 @@ class Room {
     }
     this.group.add(root);
 
-    // brume volumétrique : faisceaux + halos
+    // faisceaux + halos
     this.cones = [];
     for (const s of meta.spots || []) {
       const k = st.coneScale[s.name] ?? 1;
@@ -144,14 +143,14 @@ class Room {
       glow.userData.name = g.name;
       this.glows.push(glow); this.group.add(glow);
     }
-    // halos doux autour des écrans
+    // halo des ecrans
     for (const s of this.screens) {
       const sm = s.userData.screen.meta;
       if (!sm.center) continue;
       const p = new THREE.Vector3(...sm.center).add(new THREE.Vector3(...(sm.normal || [0, 0, 1])).multiplyScalar(0.05));
       const glow = createGlow({ pos: p.toArray(), color: sm.tint || [0.8, 0.9, 1], size: 1.1, strength: 0.18 });
       s.userData.halo = glow; this.group.add(glow);
-      if (s.userData.tvPivot) { this.group.updateMatrixWorld(true); s.userData.tvPivot.attach(glow); }   // le halo suit la télé
+      if (s.userData.tvPivot) { this.group.updateMatrixWorld(true); s.userData.tvPivot.attach(glow); }
       s.userData.flicker = makeFlicker({ noise: 0.22, speed: 20, dropRate: 0.05, dropLen: [0.03, 0.2], low: 0.05 });
     }
     this.dust = createDust(600, [7, 3.2, 6]);
@@ -163,8 +162,7 @@ class Room {
     this.wrong = 0;
   }
 
-  // Un seul écran par salle mène à l'espace liminal : il est rouge (comme la télé rouge de la régie 2).
-  // Les autres restent gris et mènent à des souvenirs perdus.
+  // un seul ecran rouge par salle, les autres sont gris
   assignWorld(world, rng = Math.random) {
     this.screens.forEach((s) => (s.userData.screen.world = null));
     const isRed = (s) => { const t = s.userData.screen.meta.tint; return t && t[0] > 0.9 && t[1] < 0.3; };
@@ -177,7 +175,7 @@ class Room {
     if (this.trueScreen) this.trueScreen.userData.screen.world = world;
   }
 
-  // Le lien final : un des écrans gris devient le magnétoscope à programmer (12:00 qui clignote, à peine).
+  // un ecran gris devient le magneto
   setLock(rng = Math.random) {
     const grey = this.screens.filter((s) => s !== this.trueScreen);
     if (!grey.length) return null;
@@ -188,7 +186,7 @@ class Room {
     return s;
   }
 
-  // pose de caméra Blender (Y-up)
+  // camera de blender
   cameraPose() {
     const c = this.meta.camera;
     return { pos: new THREE.Vector3(...c.pos), target: new THREE.Vector3(...c.target), fov: c.fov };
@@ -202,7 +200,7 @@ class Room {
   }
   deactivate() { this.group.visible = false; }
 
-  // Variations « fausses » à chaque passage dans la boucle
+  // ce qui change a chaque boucle
   applyLoop(loop, rng = Math.random) {
     this.wrong = loop;
     for (const p of Object.values(this.movers)) { p.position.copy(p.userData.base.pos); p.rotation.copy(p.userData.base.rot); p.visible = true; }
@@ -212,17 +210,17 @@ class Room {
     if (loop <= 0) return;
     const chair = Object.entries(this.movers).find(([k]) => k.startsWith('CHAISE__'))?.[1];
     const tvs = Object.entries(this.movers).filter(([k]) => k.startsWith('TV__')).map(([, v]) => v);
-    // 1 : la chaise est tournée, un écran est mort, une lampe ne marche plus
+    // 1 : chaise tournée, un ecran mort, une lampe eteinte
     if (chair) chair.rotation.y += (loop === 1 ? 0.6 : loop === 2 ? Math.PI : (rng() - 0.5) * 4);
-    const killable = this.screens.filter((s) => s !== this.trueScreen && s !== this.lockScreen);   // le bon écran (et le magnétoscope) ne meurent jamais
+    const killable = this.screens.filter((s) => s !== this.trueScreen && s !== this.lockScreen);   // pas le bon ecran ni le magneto
     if (killable.length) { const s = killable[Math.floor(rng() * killable.length)]; s.material.uniforms.uPower.value = 0.0; s.userData.dead = true; }
     const lamp = this.glows[0] || null;
     if (lamp) lamp.userData.dead = true;
     const cone = this.cones.find((c) => /Rouge|Suspension|Douche/.test(c.userData.name)) || this.cones[0];
     if (cone) cone.userData.dead = true;
-    // 2 : une télé a bougé
+    // 2 : une tv bouge
     if (loop >= 2 && tvs.length) { const t = tvs[Math.floor(rng() * tvs.length)]; t.position.x += (rng() - 0.5) * 0.25; t.rotation.y += (rng() - 0.5) * 0.7; }
-    // 3+ : la chaise a disparu (les écrans gardent leur couleur : seul le bon reste rouge)
+    // 3 : plus de chaise
     if (loop >= 3) {
       if (chair && loop >= 4) chair.visible = false;
     }
@@ -236,7 +234,7 @@ class Room {
       u.uHover.value += (target - u.uHover.value) * Math.min(1, dt * 8);
       const f = s.userData.dead ? 0 : s.userData.flicker(t);
       u.uIntensity.value = u.uBase.value * f;
-      if (s.userData.lock) u.uMix.value = Math.floor(t * 1.6) % 2 ? 0.75 + u.uHover.value * 0.25 : 0;   // 12:00 qui clignote
+      if (s.userData.lock) u.uMix.value = Math.floor(t * 1.6) % 2 ? 0.75 + u.uHover.value * 0.25 : 0;   // clignote
       if (s.userData.halo) s.userData.halo.material.opacity = f * (1 + u.uHover.value);
     }
     for (const c of this.cones) {

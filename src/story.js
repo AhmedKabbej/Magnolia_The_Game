@@ -1,19 +1,14 @@
-// ---------------------------------------------------------------------------------------------
-// L'HISTOIRE (référence pour tous les textes)
+// tous les textes du jeu
 //
-// Lui : 42 ans, né en 1984. Depuis plus de 30 ans il rêve de trois endroits — c'est tout ce qu'il
-// lui reste de son enfance. Ce sont en fait trois moments du MÊME jour : dimanche 14 juin 1992.
-//   06:12  le quai de gare : sa mère lui lâche la main, « juste une seconde », et monte dans le train ;
-//   14:06  les collines    : papa l'emmène se promener pour ne pas en parler ;
-//   23:51  l'arrêt de bus  : il attend qu'elle revienne par le dernier bus. Elle ne revient pas.
-// Le lendemain, à 8 ans, il a enregistré par-dessus la cassette de ce dimanche. Personne ne lui a volé
-// ce souvenir : c'est lui qui l'a effacé, pour arrêter d'attendre. Elle s'appelait Magnolia.
-//
-// La RÉGIE, c'est l'endroit où sa mémoire a été montée. La voix qui dit « TU », c'est lui, enfant :
-// le monteur. Elle sait tout, elle l'aide et le retient à la fois.
-// ---------------------------------------------------------------------------------------------
+// l'histoire (pour pas oublier) :
+// il a 42 ans, il reve de 3 endroits depuis qu'il est petit. c'est le meme jour, dimanche 14 juin 1992
+// 06:12 le quai : sa mere monte dans le train
+// 14:06 les collines : son pere l'emmene se promener
+// 23:51 l'arret de bus : il attend qu'elle revienne, elle revient pas
+// le lendemain il a enregistré par dessus la cassette. elle s'appelait Magnolia
+// la voix qui dit TU c'est lui enfant
 
-// Une phrase par salle, selon le nombre de bandes retrouvées (0 → 3). Chaque phrase n'est dite qu'une fois.
+// phrases dans les salles (selon le nb de mondes faits)
 export const ROOM_LINES = {
   s01: [
     'C\'EST ICI QU\'ON A MONTÉ TES SOUVENIRS',
@@ -37,21 +32,21 @@ export const ROOM_LINES = {
 
 export const IDLE_LINES = ['TU ATTENDS ENCORE ?', 'ELLE NE VIENDRA PAS', 'C\'ÉTAIT UN DIMANCHE', 'TU AVAIS HUIT ANS', 'TU T\'EN SOUVIENS, MAINTENANT ?'];
 
-// Dit au bout de chaque espace liminal
+// a la fin de chaque monde
 export const WORLD_LINES = {
   collines: { end: 'ASSIEDS-TOI' },
   arret: { end: 'LE DERNIER BUS EST PASSÉ' },
   train: { end: 'ELLE NE SE RETOURNE PAS' },
 };
 
-// Le même jour, trois heures
+// les 3 heures
 export const WORLD_TITLES = {
   train: 'DIM. 14/06/92 — 06:12',
   collines: 'DIM. 14/06/92 — 14:06',
   arret: 'DIM. 14/06/92 — 23:51',
 };
 
-// Au retour d'un espace liminal
+// quand on revient d'un monde
 export const FOUND_LINES = ['UNE BANDE', 'ENCORE UNE', 'LA DERNIÈRE'];
 
 export function lineFor(prefix, found) {
@@ -59,7 +54,7 @@ export function lineFor(prefix, found) {
   return arr[Math.min(found, arr.length - 1)];
 }
 
-// Écrans qui ne mènent nulle part : des morceaux du « noir », toujours de sa vie, toujours faux.
+// textes des mauvais ecrans
 export const LOST_TITLES = ['SOUVENIR INTROUVABLE', 'SOUVENIR PERDU'];
 export const LOST_LINES = [
   'Ta chambre, le lundi. Le lit était fait. Tu ne le faisais jamais.',
@@ -78,8 +73,8 @@ export const LOST_LINES = [
   'Le salon, juin 92. Le voyant REC est allumé. Ta main est sur la touche.',
 ];
 
-// Fin, quand les trois bandes sont retrouvées : les secondes effacées.
-// [texte, classe] — classe : 'clock' (horodatage), 'voice' (paroles de la mère), 'you' (la voix de la régie)
+// texte de fin
+// [texte, classe css] : clock / voice (la mere) / you
 export const REVEAL_LINES = [
   ['◀◀ REMBOBINAGE', 'rew'],
   ['DIM. 14/06/92 — 06:12:04', 'clock'],

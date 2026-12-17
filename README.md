@@ -1,78 +1,72 @@
 # MAGNOLIA
 
-Une salle de télévisions. Une chaise de réalisateur. Des souvenirs qui ne sont peut-être pas les tiens.
+![Magnolia](public/preview.webp)
 
-Expérience web liminale en Three.js : on entre dans une régie pleine d'écrans qui grésillent, la caméra glisse
-jusqu'à la télé rouge, puis jusqu'au mur d'écrans… et on se retrouve dans la régie. Mais quelque chose a changé.
-À chaque passage, la salle est un peu plus « fausse ». Chaque écran mène à un espace liminal.
+Ça fait plus de trente ans qu'il fait le même rêve.
+Une colline. Un arrêt de bus, la nuit. Un quai de gare.
+Trois endroits, c'est tout ce qui lui reste de son enfance.
 
-## Lancer le projet
+Tu te réveilles dans une régie pleine de vieilles télés qui grésillent.
+Quelque part, un écran est rouge. Il mène à un des souvenirs.
+Les autres ne mènent nulle part.
+
+À chaque fois que tu reviens, la pièce a un peu changé.
+
+Quelqu'un a enregistré par-dessus la cassette. Reste à savoir qui, et pourquoi.
+
+---
+
+Fait avec Three.js, la lumière est bakée dans Blender.
+
+## Lancer
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # version de production dans dist/
+npm run dev
 ```
 
-Paramètres d'URL utiles pendant le développement :
+Puis ouvrir http://localhost:5173
 
-| Paramètre | Effet |
-|---|---|
-| `?room=s02` | démarre directement dans une salle (`s01`, `s02`, `s03`) |
-| `?autostart` | saute l'écran d'accueil |
-| `?notext` | masque les textes CRT |
-| `?debug` | expose `window.__mag` dans la console |
+Pour le build : `npm run build` (ça sort dans `dist/`)
 
-## Navigation
+## Contrôles
 
-- **Molette / glisser / flèches** : avancer dans la boucle des salles (et dans les espaces liminaux).
-- **Souris** : parallaxe de la caméra.
-- **Clic sur un écran** : la caméra plonge dans la télé → espace liminal.
-- **⏏ ÉJECTER** ou **Échap** : revenir dans la salle (qui aura changé).
-- Rester immobile ~20 s : la salle réagit.
+- molette / flèches / glisser : avancer
+- clic sur un écran : rentrer dedans
+- Échap ou ÉJECTER : revenir dans la salle
 
-## Comment c'est fait
+## Paramètres d'URL (pour tester)
 
-### Le « raytracing »
-L'éclairage n'est pas calculé par le navigateur : il est **calculé par Cycles (path tracing) dans Blender, puis cuit
-dans des textures** (lumière directe + indirecte, rebonds, ombres douces, lueur des écrans). Les textures sont
-stockées en JPG **encodé en log2** (16 diaphs de dynamique dans 8 bits) et décodées dans le shader :
-`L = 2^(E·16 − 12)`. Le rendu passe ensuite par le même tone mapping **AgX** que Blender.
+- `?room=s02` : commencer dans une salle (s01, s02, s03)
+- `?autostart` : passer l'écran d'accueil
+- `?debug` : `window.__mag` dans la console
 
-Par-dessus, en temps réel :
-- reflets du sol calculés en direct (planar reflection, floutée selon une rugosité variable) ;
-- miroir d'eau du train (reflet net + ondulations) ;
-- faisceaux volumétriques, nappes de brume, poussière, halos, tout en shaders ;
-- écrans cathodiques (neige, bandes qui roulent, balayage) ;
-- post-production : bloom, aberration chromatique, grain, vignette, déchirures VHS, extinction/allumage du tube.
+## Dossiers
 
-### Fichiers
+- `src/` : le code
+- `public/` : modèles 3D, textures, sons
+- `tools/` : scripts Blender + scripts pour les gros fichiers
+- `bake_sources/` : les textures de base en .exr (pas utilisées par le site)
 
-```
-src/
-  main.js            boucle, caméra, transitions, entrées, HUD
-  rooms.js           chargement des salles cuites + variations « fausses » à chaque boucle
-  worlds.js          espaces liminaux (ciel panoramique, herbe instanciée, miroir d'eau)
-  bakedMaterial.js   matériau « lumière cuite » + brouillard
-  atmosphere.js      faisceaux, halos, brume, poussière, reflets du sol
-  post.js            bloom + passe « cassette »
-  shaders/crtScreen.js  écran cathodique
-  shaders/crtText.js    typographie cinétique façon CRT (un mot à la fois)
-  audio.js           sons 100 % synthétisés (WebAudio)
-  story.js           tous les textes
-public/assets/
-  rooms/   s01 (régie), s02 (télé rouge), s03 (mur d'écrans) : .glb + textures cuites + .json (caméra, lumières, écrans)
-  worlds/  collines, arret, train : .glb + textures cuites + ciel panoramique + .json (chemin de caméra…)
+## Gros fichiers
+
+GitHub refuse les fichiers de plus de 100 Mo, donc les gros `.exr` sont coupés en morceaux.
+Après un clone, pour les récupérer :
+
+```bash
+tools/join_big_files.sh
 ```
 
-### Modifier les textes
-Tout est dans `src/story.js`. Un mot = un « plan » à l'écran.
+Si tu refais un bake, relance `tools/split_big_files.sh` avant de commit.
 
-### Brancher de vrais souvenirs sur les écrans
-Chaque écran a un uniform `uMemory` (texture) et `uMix` (0 = neige, 1 = souvenir) dans
-`src/shaders/crtScreen.js`. Une `THREE.VideoTexture` fonctionne directement.
+## Inspis
 
-### Re-cuire depuis Blender
-Les scènes sources sont dans `TV_Souvenirs.blend`. Les scripts de cuisson/export sont stockés dans le .blend
-(blocs texte `tv_bake.py`) et dans `tools/`. Les EXR bruts sortent dans `bake_sources/` (ignoré par git),
-puis `tools/encode_bake.py` produit les JPG log2.
+<p>
+  <img src="docs/inspi/collines.webp" height="200">
+  <img src="docs/inspi/arret.webp" height="200">
+  <img src="docs/inspi/train.jpg" height="200">
+</p>
+
+## Musique
+
+Lux Aeterna

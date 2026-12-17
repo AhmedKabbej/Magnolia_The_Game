@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 
-// Typographie cinétique façon écran cathodique (référence Pinterest « CRT text effect ») :
-// un mot à la fois, police condensée très grasse, grille de pixels RGB, halo, aberration chromatique,
-// courbure, lignes de balayage, scintillement.
+// texte style ecran crt (vu sur pinterest)
+// le texte est dessiné dans un canvas puis passé dans un shader
 const PALETTE = ['#ff6fd8', '#8ff6ff', '#ff4b4b', '#ff8fe8', '#c9a2ff'];
 
 export class CRTText {
@@ -39,34 +38,32 @@ export class CRTText {
         varying vec2 vUv;
         float h(float n){ return fract(sin(n) * 43758.5453); }
         vec2 toText(vec2 p) {
-          // p : coordonnées écran centrées (-1..1, corrigées de l'aspect)
+          // coords centrées
           p.y -= uY;
           float c = cos(uRot), s = sin(uRot);
           p = mat2(c, -s, s, c) * p;
           p.x += p.y * uSkew;
           p /= uScale;
-          // courbure façon tube
+          // courbure
           vec2 q = p; q *= 1.0 + 0.06 * dot(q, q);
-          float W = min(uAspect, 1.7) * 0.92;   // demi-largeur du bloc texte
+          float W = min(uAspect, 1.7) * 0.92;
           return vec2(q.x / (2.0 * W) + 0.5, q.y / W + 0.5);
         }
         void main() {
           vec2 p = vUv * 2.0 - 1.0;
           p.x *= uAspect;
           float fl = 0.88 + 0.12 * h(floor(uTime * 30.0));
-          // tremblement horizontal par ligne
+          // tremblement
           float line = floor(vUv.y * uRes.y / 3.0);
           p.x += (h(line + floor(uTime * 20.0)) - 0.5) * 0.004;
           vec2 uv = toText(p);
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
-          // aberration chromatique douce : canaux décalés prélevés flous et mélangés à l'image nette,
-          // sinon chaque lettre est cernée d'un trait rouge d'un côté et bleu de l'autre.
+          // aberration chromatique (floue sinon on voit des traits rouge/bleu moches)
           float ca = 0.003;
           vec3 col = texture2D(uTex, uv).rgb;
           col.r = mix(col.r, texture2D(uTex, uv + vec2(ca, 0.0), 1.5).r, 0.5);
           col.b = mix(col.b, texture2D(uTex, uv - vec2(ca, 0.0), 1.5).b, 0.5);
-          // halo : flou doux (anneaux de prélèvements sur des mips moyens) plutôt que des mips très grossiers,
-          // qui dessinaient des blocs et des contours nets ; atténué vers les bords du quad pour ne pas laisser de cadre.
+          // glow (j'ai galéré, avec les mips trop petits ca faisait des carrés)
           vec3 glow = texture2D(uTex, uv, 3.0).rgb * 0.6;
           for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.785398;
@@ -76,7 +73,7 @@ export class CRTText {
           }
           vec2 e = min(uv, 1.0 - uv);
           glow *= smoothstep(0.0, 0.08, e.x) * smoothstep(0.0, 0.16, e.y);
-          // grille de luminophores RGB
+          // grille rgb
           vec2 px = gl_FragCoord.xy;
           float cell = mod(px.x, 3.0);
           vec3 mask = vec3(cell < 1.0 ? 1.0 : 0.45, (cell >= 1.0 && cell < 2.0) ? 1.0 : 0.45, cell >= 2.0 ? 1.0 : 0.45);
@@ -97,8 +94,7 @@ export class CRTText {
 
   draw(word, color) {
     const { ctx, canvas } = this;
-    // fond noir opaque : le shader lit le RVB sans l'alpha ; sur fond transparent, les pixels anticrénelés
-    // des bords arrivaient en couleur pleine et dessinaient un liseré dur autour des lettres.
+    // fond noir sinon y'a un contour moche autour des lettres
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     const len = word.length;
     let size = Math.min(620, 1900 / Math.max(1, len * 0.52));
@@ -107,14 +103,14 @@ export class CRTText {
     if (w > 1900) { size *= 1900 / w; ctx.font = `400 ${size}px Anton, Impact, sans-serif`; }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    // étirement vertical comme sur la référence
+    // on etire en hauteur
     ctx.save(); ctx.translate(canvas.width / 2, canvas.height / 2); ctx.scale(1, 1.25);
     ctx.fillText(word, 0, 0);
     ctx.restore();
     this.texture.needsUpdate = true;
   }
 
-  // Affiche une phrase mot par mot. opts: { speed, hold, y, color }
+  // affiche une phrase mot par mot
   say(sentence, opts = {}) {
     const words = sentence.split(/\s+/).filter(Boolean);
     this.queue = words.map((w, i) => ({
@@ -152,7 +148,7 @@ export class CRTText {
     if (!this.current) { u.uAlpha.value = Math.max(0, u.uAlpha.value - dt * 6); return; }
     this.timer += dt;
     const d = this.current.dur;
-    // apparition franche + scintillement de démarrage
+    // apparition
     const on = this.timer < 0.06 ? (Math.random() > 0.5 ? 1 : 0.2) : 1;
     const fade = this.timer > d - 0.08 ? Math.max(0, (d - this.timer) / 0.08) : 1;
     u.uAlpha.value = on * fade * (w < h ? 0.9 : 1.0) * this.gain;
